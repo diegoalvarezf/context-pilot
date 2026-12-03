@@ -89,7 +89,7 @@ export type { Clasificacion, FilaMapa, MapaElegido } from "./orquestador/guia.js
 export { leerLecciones, leccionesPara } from "./orquestador/lecciones.js";
 export type { Leccion, LeccionPuntuada } from "./orquestador/lecciones.js";
 export { componerBrief, BRIEF_MIN_CONFIDENCE } from "./orquestador/brief.js";
-export { contextoInicial, MAX_INICIO } from "./orquestador/inicio.js";
+export { contextoInicial, contarCodigo, MAX_INICIO, MIN_FICHEROS_MAPA } from "./orquestador/inicio.js";
 export type { Inicio } from "./orquestador/inicio.js";
 export type { Brief, BriefInput } from "./orquestador/brief.js";
 export {

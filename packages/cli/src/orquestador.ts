@@ -62,7 +62,7 @@ function sesionInicio(e: Entrada, agente: string): Decision {
   if (!root) return { dicho: false, motivo: "sin proyecto" };
   const i = contextoInicial(root);
   if (!i) return { dicho: false, motivo: "sin mapa ni lecciones", proyecto: root };
-  return { stdout: contexto(agente, "session-start", i.texto), dicho: true, motivo: "inicio", ficheros: i.ficheros, proyecto: root };
+  return { stdout: contexto(agente, "session-start", i.texto), dicho: true, motivo: i.crearMapa ? "inicio:crear_mapa" : "inicio", ficheros: i.ficheros, proyecto: root };
 }
 
 /** Inicio de subagente: el brief con el encargo que le dio el principal. */

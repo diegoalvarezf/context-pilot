@@ -270,8 +270,23 @@ describe("inicio de sesión", () => {
     expect(i.texto.length).toBeLessThanOrEqual(MAX_INICIO);
   });
 
-  it("sin mapa ni lecciones no dice nada", () => {
-    expect(contextoInicial(tmp("cp-ini-"))).toBeNull();
+  it("sin mapa ni lecciones, en un proyecto pequeño no dice nada", () => {
+    const root = tmp("cp-ini-");
+    writeFileSync(join(root, "a.js"), "");
+    expect(contextoInicial(root)).toBeNull();
+  });
+
+  it("sin mapa, en un proyecto con código, encarga crearlo y apuntar lecciones", () => {
+    const root = tmp("cp-ini-");
+    mkdirSync(join(root, "src"));
+    for (let n = 0; n < 20; n++) writeFileSync(join(root, "src", `f${n}.ts`), "");
+    mkdirSync(join(root, "node_modules"));
+    const i = contextoInicial(root)!;
+    expect(i.crearMapa).toBe(true);
+    expect(i.texto).toContain("skill feature-map");
+    expect(i.texto).toContain("tasks/lessons.md");
+    const apagado = mezclar(REGLAS_POR_DEFECTO, { medico: { ...REGLAS_POR_DEFECTO.medico, mapa_ausente: "apagado" } });
+    expect(contextoInicial(root, apagado)).toBeNull();
   });
 });
 

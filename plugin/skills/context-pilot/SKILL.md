@@ -41,7 +41,7 @@ For large changes (migrations, framework upgrades, renames across the codebase),
 
 The plugin also steers the session, saying something only when it matters:
 
-- **At session start** it loads the feature map index (`docs/feature_map/README.md`) and the project's lessons (`tasks/lessons.md`). Use the map before searching; follow the lessons as rules. To create a map, use the `feature-map` skill.
+- **At session start** it loads the feature map index (`docs/feature_map/README.md`) and the project's lessons (`tasks/lessons.md`). Use the map before searching; follow the lessons as rules. A project with code and no map gets the task of creating one in the first session, with the `feature-map` skill.
 - **Route**: on a task it may add a `Ruta:` line with the task type, the map that applies and which subagent gets each part: `context-pilot:mecanico` (cheap searches and literal changes), `context-pilot:desarrollo` (bounded changes), `context-pilot:dificil` (unknown cause, design, review). For large tasks it may suggest a workflow, which only the user can start.
 - **Subagents** get a brief at start (project path, map, matching lessons, rules) and what they edited is noted in the handoff.
 - **Rules**: secrets, SQL that writes run against a database, environment files and protected files are denied or need asking; each file is backed up before editing; broken syntax after an edit comes back as an error to fix.

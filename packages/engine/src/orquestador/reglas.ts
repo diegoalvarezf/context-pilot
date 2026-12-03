@@ -49,6 +49,8 @@ export interface ReglasMedico {
   bucle: Nivel;
   deploy_olvidado: Nivel;
   mapa_pendiente: Nivel;
+  /** Proyecto sin feature map al abrir sesión: se encarga crearlo (`apagado` para no hacerlo) */
+  mapa_ausente?: Nivel;
   handoff_sin_guardar: Nivel;
   sesion_larga: Nivel;
 }
@@ -168,6 +170,7 @@ export const REGLAS_POR_DEFECTO: Reglas = {
     fallos_seguidos: 3,
     sesion_larga: "bloqueo_unico",
     mapa_pendiente: "bloqueo_unico",
+    mapa_ausente: "aviso",
     bucle: "silencio_trazado",
     deploy_olvidado: "silencio_trazado",
     handoff_sin_guardar: "silencio_trazado",
