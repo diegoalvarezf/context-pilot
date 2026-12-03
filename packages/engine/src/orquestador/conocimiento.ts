@@ -23,6 +23,7 @@ const sinComillas = (s: string) => s.replace(/`/g, "").replace(/\*\*/g, "").trim
 
 /** Proyectos de las tablas de proyectos.md, con <base> y repos\ expandidos a rutas absolutas. */
 export function leerProyectos(file: string = cargarReglas().proyectos_md): Proyecto[] {
+  file = file.replace(/^~(?=[\\/])/, homedir());
   if (!existsSync(file)) return [];
   const texto = readFileSync(file, "utf8");
   const base = texto.match(/`([^`]+)`\s*→\s*`<base>`/)?.[1] ?? "";

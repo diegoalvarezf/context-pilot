@@ -69,6 +69,11 @@ export interface Reglas {
   proyectos_md: string;
   /** Bases de datos cuyas tablas cualificadas (bd.tabla) se buscan entre proyectos */
   bases_datos: string[];
+  /**
+   * Fichero de reglas del equipo (p. ej. en una carpeta compartida). Se aplica entre las de por defecto y las
+   * personales: lo común lo pone el equipo y cada uno añade o cambia lo suyo. Solo se lee del fichero personal.
+   */
+  reglas_equipo?: string;
 }
 
 // Lo propio de cada instalación (alias de carpetas, nombres de subagentes, bases de datos, reglas extra) va en
@@ -118,16 +123,16 @@ export const REGLAS_POR_DEFECTO: Reglas = {
     {
       id: "entorno_copia",
       accion: "terminal",
-      patron: "entorno\\.php",
-      y: "\\b(cp|mv|copy|move|xcopy|robocopy|rsync|Copy-Item|Move-Item)\\b",
+      // El verbo abre un comando (inicio, o tras ; & | () y entorno.php es uno de sus argumentos: no basta con que
+      // las dos palabras aparezcan en cualquier parte (un mensaje de commit, un echo)
+      patron: "(^|[;&|(]\\s*)(sudo\\s+)?(cp|mv|copy|move|xcopy|robocopy|rsync|Copy-Item|Move-Item)\\b[^;&|\\n]*entorno\\.php",
       nivel: "deny",
       motivo: "entorno.php nunca se copia ni se mueve entre árboles: es distinto en cada entorno.",
     },
     {
       id: "entorno_subida",
       accion: "terminal",
-      patron: "entorno\\.php",
-      y: "\\b(scp|sftp)\\b",
+      patron: "(^|[;&|(]\\s*)(scp|sftp|rsync)\\b[^;&|\\n]*entorno\\.php",
       nivel: "ask",
       motivo: "Se va a subir entorno.php a un servidor. Requiere confirmación humana.",
     },
@@ -183,27 +188,38 @@ export function ficheroReglas(): string {
   return join(process.env.CONTEXT_PILOT_HOME || join(homedir(), ".context-pilot"), "reglas.json");
 }
 
-let cache: { file: string; mtime: number; reglas: Reglas } | null = null;
+let cache: { clave: string; reglas: Reglas } | null = null;
 
-/** Las reglas del fichero sobre las de por defecto. Nunca lanza: un fichero roto se ignora. */
-export function cargarReglas(file = ficheroReglas()): Reglas {
-  let mtime = -1;
+const mtimeDe = (f: string): number => {
   try {
-    if (existsSync(file)) mtime = statSync(file).mtimeMs;
+    return existsSync(f) ? statSync(f).mtimeMs : -1;
   } catch {
-    mtime = -1;
+    return -1;
   }
-  if (cache && cache.file === file && cache.mtime === mtime) return cache.reglas;
-  let propias: Partial<Reglas> = {};
-  if (mtime >= 0) {
-    try {
-      propias = JSON.parse(readFileSync(file, "utf8").replace(/^\uFEFF/, "")) as Partial<Reglas>;
-    } catch {
-      propias = {};
-    }
+};
+
+function leerJson(f: string): Partial<Reglas> {
+  try {
+    return JSON.parse(readFileSync(f, "utf8").replace(/^\uFEFF/, "")) as Partial<Reglas>;
+  } catch {
+    return {};
   }
-  const reglas = mezclar(REGLAS_POR_DEFECTO, propias);
-  cache = { file, mtime, reglas };
+}
+
+/**
+ * Las reglas efectivas: por defecto \u2190 equipo (`reglas_equipo` del fichero personal) \u2190 personales.
+ * Nunca lanza: un fichero roto o ausente se ignora.
+ */
+export function cargarReglas(file = ficheroReglas()): Reglas {
+  const propias = mtimeDe(file) >= 0 ? leerJson(file) : {};
+  const equipo = propias.reglas_equipo ? propias.reglas_equipo.replace(/^~(?=[\\/])/, homedir()) : "";
+  const clave = `${file}|${mtimeDe(file)}|${equipo}|${equipo ? mtimeDe(equipo) : -1}`;
+  if (cache && cache.clave === clave) return cache.reglas;
+  const deEquipo = equipo && mtimeDe(equipo) >= 0 ? leerJson(equipo) : {};
+  // El fichero del equipo no puede apuntar a otro fichero de equipo
+  delete deEquipo.reglas_equipo;
+  const reglas = mezclar(mezclar(REGLAS_POR_DEFECTO, deEquipo), propias);
+  cache = { clave, reglas };
   return reglas;
 }
 
@@ -225,6 +241,7 @@ export function mezclar(base: Reglas, propias: Partial<Reglas>): Reglas {
     brief: propias.brief ?? base.brief,
     proyectos_md: propias.proyectos_md ?? base.proyectos_md,
     bases_datos: propias.bases_datos ?? base.bases_datos,
+    ...(propias.reglas_equipo ?? base.reglas_equipo ? { reglas_equipo: propias.reglas_equipo ?? base.reglas_equipo } : {}),
   };
 }
 

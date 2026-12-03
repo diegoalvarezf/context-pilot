@@ -36,7 +36,7 @@ Every hook call that speaks, fails or matches a rule leaves a line in `~/.contex
 | What a subagent did | `on subagent-stop` (note in the handoff; blocks once if it edited under an old path) | `handoff` `nota` |
 | Shared rules | — | `reglas` |
 | Police: secrets folder, SQL writes run against a database, environment files, protected files (asks), backup before editing | `on pre` | `check_action` |
-| Syntax after an edit (exit 2, like a failing check) and comments that narrate history (warning) | `on post` | `estado` |
+| Syntax after an edit (exit 2, like a failing check) and comments that narrate history (warning) | `on edit` (one process per edit, together with the co-change hints) | `estado` |
 | Doctor: long session, file missing from the feature map, failing-command loop, forgotten deploy, unsaved handoff | `on prompt`, `on post`, `on post-fallo`, `on stop` | `estado` |
 | Across projects: who uses a table, lessons and maps of other projects | inside `pilot` (at most one, high score) | `conocimiento` |
 
@@ -47,6 +47,9 @@ skips commander and the engine (about 100 ms over node's own start-up).
 
 `~/.context-pilot/reglas.json` is merged over `REGLAS_POR_DEFECTO` (`engine/src/orquestador/reglas.ts`): `policia`
 rules merge by `id`, `rutas.alias`, `agentes` and `medico` merge by key, the rest replace. Example: `docs/reglas.ejemplo.json`.
+
+A team can share rules: point `reglas_equipo` in the personal file to a team file (for instance in a shared folder).
+The layers apply as defaults ← team ← personal, so the team sets what is common and each person adds or overrides.
 
 - `rutas.alias`: old folder → current folder. Handoffs and telemetry saved under the old path are read from the new
   one; editing under an old path is denied; terminal commands on it are only traced.

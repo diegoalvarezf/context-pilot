@@ -4,6 +4,7 @@ import { join } from "path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   aplicarAlias,
+  cargarReglas,
   clasificar,
   comentariosQueNarran,
   ContextEngine,
@@ -34,6 +35,12 @@ describe("policía (mismas decisiones que ~/.claude/hooks/reglas.js)", () => {
     expect(evaluarAccion({ tipo: "terminal", comando: "cp entorno.php ../otro/" }, "claude", r).decision).toBe("deny");
     expect(evaluarAccion({ tipo: "terminal", comando: 'mysql -e "DELETE FROM shop.t WHERE 1"' }, "claude", r).decision).toBe("deny");
     expect(evaluarAccion({ tipo: "terminal", comando: "scp entorno.php host:/x" }, "claude", r).decision).toBe("ask");
+  });
+  it("entorno.php solo cuenta como argumento de un comando de copia, no por aparecer en un texto", () => {
+    expect(evaluarAccion({ tipo: "terminal", comando: "cd app && cp entorno.php /tmp/x" }, "claude", r).decision).toBe("deny");
+    expect(evaluarAccion({ tipo: "terminal", comando: "Copy-Item .\\entorno.php ..\\otro" }, "claude", r).decision).toBe("deny");
+    expect(evaluarAccion({ tipo: "terminal", comando: 'git commit -m "no tocar entorno.php; copy del resto"' }, "claude", r).decision).toBe(null);
+    expect(evaluarAccion({ tipo: "terminal", comando: "grep -n entorno.php deploy.log | head" }, "claude", r).decision).toBe(null);
   });
   it("deja pasar el SQL de escritura que solo se escribe y los comandos normales", () => {
     expect(evaluarAccion({ tipo: "terminal", comando: "echo 'DELETE FROM shop.t' > sql.txt" }, "claude", r).decision).toBe(null);
@@ -214,6 +221,16 @@ describe("handoff: notas y rutas viejas", () => {
     engine.close();
     if (prev === undefined) delete process.env.CONTEXT_PILOT_HOME;
     else process.env.CONTEXT_PILOT_HOME = prev;
+  });
+  it("aplica las reglas del equipo entre las de por defecto y las personales", () => {
+    const equipo = join(home, "equipo.json");
+    writeFileSync(equipo, JSON.stringify({ bases_datos: ["shop"], agentes: { claude: { barato: "equipo-barato", medio: "equipo-medio", caro: "equipo-caro" } } }));
+    const personal = join(home, "personal.json");
+    writeFileSync(personal, JSON.stringify({ reglas_equipo: equipo, agentes: { claude: { barato: "mio", medio: "equipo-medio", caro: "equipo-caro" } } }));
+    const r = cargarReglas(personal);
+    expect(r.bases_datos).toEqual(["shop"]);
+    expect(r.agentes.claude.barato).toBe("mio");
+    expect(r.agentes.claude.caro).toBe("equipo-caro");
   });
   it("lee desde la ruta buena el handoff guardado con la vieja, y las notas no pisan el resumen", () => {
     // Guardado como antes del alias: directamente bajo la ruta vieja (sin pasar por aplicarAlias)

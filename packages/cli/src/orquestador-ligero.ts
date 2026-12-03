@@ -32,6 +32,8 @@ export interface Decision {
   /** regla o motivo, para la traza */
   motivo: string;
   ficheros?: string[];
+  /** El texto para el modelo, sin el formato del agente (para juntarlo con otros) */
+  texto?: string;
   proyecto?: string | null;
 }
 
@@ -224,7 +226,7 @@ export function post(e: Entrada, agente: string, estado: EstadoOrq, fallo: boole
   }
   const motivo = h ? `medico:${h.regla}:${h.nivel}` : "medico: nada";
   if (!textos.length) return { dicho: false, motivo };
-  return { stdout: contexto(agente, fallo ? "post-fallo" : "post", textos.join("\n\n")), dicho: true, motivo };
+  return { stdout: contexto(agente, fallo ? "post-fallo" : "post", textos.join("\n\n")), texto: textos.join("\n\n"), dicho: true, motivo };
 }
 
 

@@ -58,7 +58,7 @@ export function esProtegido(rel: string, lista: string[]): boolean {
 export function evaluarAccion(a: Accion, agente = "claude", reglas: Reglas = cargarReglas()): Veredicto {
   const fichero = a.fichero ?? "";
   const comando = String(a.comando ?? "");
-  const texto = `${fichero} ${comando}`;
+  const texto = [fichero, comando].filter(Boolean).join(" ");
   let trazado: Veredicto | null = null;
 
   for (const r of reglas.policia) {

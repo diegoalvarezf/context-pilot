@@ -20,6 +20,7 @@ import { DEFAULT_HINT_MIN_SCORE } from "./hint.js";
 import { editedPaths, promptHash, toolCallsOf, writeTrace, type TraceRecord, type TraceResult } from "../trace.js";
 import { CLI_VERSION } from "../version.js";
 import { EVENTOS_ORQ, extraCierre, extraPrompt, responderOrquestador, raizDe, type EventoOrq } from "../orquestador.js";
+import { responderLigero } from "../orquestador-ligero.js";
 import { basename } from "path";
 import { screenPrompt } from "context-pilot-engine";
 
@@ -294,16 +295,24 @@ export const onCommand = new Command("on")
         // Most tool calls a search hook sees aren't symbol searches (any Bash command, a regex):
         // leave at once, without git, the engine or a trace line
         if (event === "search" && !searchedName(input)) return;
+        // Una sola llamada por edición: Policía (sintaxis, comentarios) y Médico van aquí, con las pistas de co-cambios
+        // En Antigravity sus propios adaptadores (post_edit.js) ya validan y avisan: aquí solo se apunta para el Médico
+        const registro = event === "edit" ? responderLigero("post", raw, options.agent) : null;
+        const ligero = options.agent === "antigravity" ? null : registro;
+        const sintaxisRota = ligero?.exitCode === 2;
         const edited = editedFiles(input)[0];
         const start = (edited && isAbsolute(edited) ? resolve(edited, "..") : null) ?? input.cwd ?? process.cwd();
         root = options.project ? resolve(options.project) : (gitRoot(start) ?? indexedRoot(start));
         const isProject = !!root && (existsSync(join(root, ".git")) || !!indexedRoot(root));
         // Antigravity no es un agente de `respond` (sus formatos son otros): solo recibe lo del orquestador
-        if (!isProject || options.agent === "antigravity") outcome = silent(isProject ? "antigravity: solo orquestador" : NOT_A_PROJECT);
+        if (sintaxisRota) outcome = { text: null, reason: ligero?.motivo };
+        else if (!isProject || options.agent === "antigravity") outcome = silent(isProject ? "antigravity: solo orquestador" : NOT_A_PROJECT);
         else outcome = await respond(event as HookEvent, input, root!);
 
         // Guía y Médico se suman a lo que dijo el mapa; la sesión larga se mide también fuera de un proyecto
         let texts = outcome.text ? [outcome.text] : [];
+        if (ligero?.texto) texts = [ligero.texto, ...texts];
+        if (ligero?.dicho) outcome = { ...outcome, reason: [outcome.reason, ligero.motivo].filter(Boolean).join(" | ") };
         let block: string | null = null;
         let userNote: string | undefined;
         const extraReasons: string[] = [];
@@ -326,8 +335,12 @@ export const onCommand = new Command("on")
           // el orquestador nunca impide el mapa
         }
         if (extraReasons.length) outcome = { ...outcome, reason: [outcome.reason, ...extraReasons].filter(Boolean).join(" | ") };
-        result = texts.length || block ? "said" : isProject ? "silent" : "skipped";
-        if (block) {
+        result = texts.length || block || sintaxisRota ? "said" : isProject ? "silent" : "skipped";
+        if (sintaxisRota && options.agent !== "antigravity") {
+          // Como sintaxis.js: exit 2 devuelve el error al modelo, que debe corregirlo antes de seguir
+          process.stderr.write(`${ligero?.stderr ?? ""}\n`);
+          process.exitCode = 2;
+        } else if (block) {
           const out = options.agent === "antigravity" ? { decision: "deny", reason: block } : { decision: "block", reason: block };
           process.stdout.write(JSON.stringify(out) + "\n");
         } else if (texts.length) {

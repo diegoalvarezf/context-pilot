@@ -110,6 +110,26 @@ the background, at most every 30 minutes.
 
 ---
 
+## Orchestrator
+
+Beyond the code map, context-pilot can steer the whole session — a pseudo-agent that guides, polices and connects
+the real agents without being one:
+
+- **Guide**: a `Ruta:` line with the task type, the feature map that applies and which subagent gets each part;
+  for large tasks it suggests a workflow. Silent when unsure.
+- **Subagent brief**: each subagent starts with the right project path, map, matching lessons and rules, and what it
+  edited is noted in the handoff.
+- **Police**: rules from `~/.context-pilot/reglas.json` (secrets, SQL writes run against a database, environment
+  files, protected files, backup before editing, syntax checks), through a fast path that skips the engine.
+- **Doctor**: long sessions, files missing from the feature map, failing-command loops, forgotten deploys, unsaved
+  handoff — each said once.
+- **Bridge**: the same rules, lessons and handoff for Claude Code and agents without hooks (MCP tools), plus
+  knowledge across projects. Rules can be layered: defaults ← team file (`reglas_equipo`) ← personal.
+
+Details: [docs/orquestador.md](docs/orquestador.md). Example rules: [docs/reglas.ejemplo.json](docs/reglas.ejemplo.json).
+
+---
+
 ## Quick start
 
 **Requirements:** Node.js 22.13+ and git. From your project's folder:
@@ -191,6 +211,12 @@ pnpm link -g ./packages/cli
 | `co_changes` | Only the git signal: which files usually change with the ones you touched? |
 | `index_project` | At the start of a session or after pulling — re-parses sources and mines new commits |
 | `get_graph` | Import graph around a file: what it depends on and what depends on it |
+| `handoff` | Hand work over between sessions and agents: get, set, or append a `nota` (a subagent's result) without overwriting the summary |
+| `brief` | Before handing work to a subagent: right project path, feature map, matching lessons and hard rules, to paste at the start of its assignment |
+| `reglas` | The shared rules for this agent: who gets each kind of work, what is forbidden or needs asking, protected files |
+| `check_action` | Before a delicate action without hooks: whether the rules forbid it, require asking the user, or allow it |
+| `estado` | Before closing a task without hooks: syntax errors, files missing from the feature map, undeployed files, unsaved handoff |
+| `conocimiento` | Across projects: which projects use a database table, lessons and feature maps of other projects that apply |
 
 ### `co_changes` response
 
@@ -225,7 +251,8 @@ pnpm link -g ./packages/cli
 | `context-pilot bench [path]` | Replay past commits to measure how often the map finds the edited files and the tokens it saves (`-n`, `-b`, `--expand`, `--tasks <file>` with other task texts, e.g. translated, `--negatives <file>` with prompts that aren't tasks, to check the hook stays silent, `--json`) |
 | `context-pilot trace` | What the hooks did and whether agents used their suggestions (`--since 7d`, `-p <project>`, `--follow`, `--json`) |
 | `context-pilot doctor [path]` | Checks install, hooks per agent, index and recent errors, and runs the prompt hook and an MCP handshake (`--skip-run`) |
-| `context-pilot on <event> --hook --agent <a>` | Hook entry point agents call (`prompt`, `search`, `edit`, `stop`); reads the agent's JSON on stdin |
+| `context-pilot on <event> --hook --agent <a>` | Hook entry point agents call (`prompt`, `search`, `edit`, `stop`, and for the orchestrator `pre`, `post`, `post-fallo`, `subagent-start`, `subagent-stop`); reads the agent's JSON on stdin |
+| `context-pilot informe` | Orchestrator metrics from Claude Code transcripts, the trace and MCP usage by agent: context-pilot before the first search, subagent briefs, delegation, tokens, how often each rule spoke (`--since 7d`) |
 | `context-pilot init [path]` | Create `.context-pilot/config.json` |
 | `context-pilot index [path]` | Parse sources and mine git history (`--force` to rebuild) |
 | `context-pilot impact <files...>` | Likely affected files with reasons: co-changes + import graph + tests (`--json`, `-n`, `-d` depth) |
