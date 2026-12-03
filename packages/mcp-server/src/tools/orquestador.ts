@@ -10,6 +10,7 @@ import {
   evaluarAccion,
   ficheroReglas,
   leerProyectos,
+  lineasRunbook,
   proyectoDe,
   raizConMapa,
   raizProyecto,
@@ -186,11 +187,13 @@ export function handleConocimiento(input: z.infer<typeof conocimientoSchema>, en
   }
 
   if (input.task) {
+    const rbs = lineasRunbook(input.task, root, reglas);
+    for (const rb of rbs) out.push(rb.texto);
     const raices = [...new Set(proyectos.map((x) => x.ruta).filter((r) => existsSync(r)))];
     const c = cruceEntreProyectos(input.task, root, raices);
     if (c.leccion) out.push(`${tx("Lección de", "Lesson from", reglas)} ${c.leccion.proyecto}: ${c.leccion.titulo} — ${c.leccion.regla}`);
     if (c.mapa) out.push(`${tx("Mapa de", "Map from", reglas)} ${c.mapa.proyecto}: ${c.mapa.raiz}\\docs\\feature_map\\${c.mapa.fila.fichero} (${c.mapa.fila.funcionalidad})`);
-    if (!c.leccion && !c.mapa && tablas.length === 0) out.push(tx("Nada de otros proyectos casa con esta tarea con suficiente seguridad.", "Nothing from other projects matches this task with enough confidence.", reglas));
+    if (!c.leccion && !c.mapa && tablas.length === 0 && rbs.length === 0) out.push(tx("Nada de otros proyectos casa con esta tarea con suficiente seguridad.", "Nothing from other projects matches this task with enough confidence.", reglas));
   }
   return out.join("\n\n") || tx("Indica table o task.", "Provide table or task.", reglas);
 }

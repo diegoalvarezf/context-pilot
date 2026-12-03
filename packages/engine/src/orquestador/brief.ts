@@ -2,6 +2,7 @@ import { basename } from "path";
 import type { IContextEngine } from "../types.js";
 import { aplicarAlias, cargarReglas, esRutaVieja, pasoParaAgente, tx, type Reglas } from "./reglas.js";
 import { clasificar, elegirMapa, filasMapa } from "./guia.js";
+import { lineasRunbook } from "./runbooks.js";
 import { leerLecciones, leccionesPara } from "./lecciones.js";
 
 // Brief de entrada para un subagente: lo que necesita para no empezar a ciegas ni en la carpeta equivocada.
@@ -52,6 +53,8 @@ export function componerBrief(engine: IContextEngine | null, input: BriefInput, 
 
   const c = clasificar(input.tarea, reglas);
   if (c && !input.subagente) partes.push(`${tx("Tipo", "Type", reglas)}: ${c.tipo} → ${c.ruta.map((p) => pasoParaAgente(p, input.agente ?? "claude", reglas)).join(" · ")}`);
+
+  for (const rb of lineasRunbook(input.tarea, root, reglas)) partes.push(rb.texto);
 
   let ficheros: string[] = [];
   if (engine) {

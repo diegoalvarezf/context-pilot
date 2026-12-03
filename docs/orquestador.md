@@ -62,6 +62,7 @@ The layers apply as defaults ← team ← personal, so the team sets what is com
 - `idioma`: `es`, `en` or `auto` (the system language). Defaults (task words, messages, brief rules) follow it;
   task words are matched in both languages.
 - `inicio`: extra project files (relative paths) loaded at session start, after the map and the lessons.
+- `runbooks_dirs`: folders with incident runbooks (markdown with frontmatter `titulo`, `senales`, `errores`, `proyectos`, `actualizado`), plus `<project>/docs/runbooks`. One `errores` match, or two `senales` (one if the request is an incident), adds `Runbook: <path> (casó: …)` to the prompt hook, `pilot`, `conocimiento` and the subagent brief. Max 2.
 
 Defaults are generic: private keys and cloud credentials, SQL that writes run against a database, `.env` files
 protected. Anything specific to one setup (environment files, browser policy, sync folders) belongs in `reglas.json`.

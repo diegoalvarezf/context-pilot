@@ -12,6 +12,9 @@ import {
   MAX_INICIO,
   ContextEngine,
   elegirMapa,
+  elegirRunbooks,
+  leerRunbooks,
+  lineasRunbook,
   ESTADO_MEDICO_VACIO,
   evaluarAccion,
   filasMapa,
@@ -376,5 +379,51 @@ describe("mensajes en inglés (idioma de la instalación)", () => {
     expect(comentariosQueNarran("a.php", "// Added by request of sales\n$x = 1;", "")).toHaveLength(1);
     expect(comentariosQueNarran("a.php", "// This used to be a loop\n", "")).toHaveLength(1);
     expect(comentariosQueNarran("a.php", "// Computes the minimum cap\n", "")).toHaveLength(0);
+  });
+});
+
+describe("runbooks de incidencias", () => {
+  const dir = tmp("cp-runbooks-");
+  beforeAll(() => {
+    writeFileSync(
+      join(dir, "acceso_sso.md"),
+      [
+        "---",
+        "titulo: Usuario no puede entrar a una app HOW (SSO Azure)",
+        "senales: [no puede entrar, no puede acceder, no me deja entrar, sin acceso, dar acceso, alta de usuario, no tiene permisos, acceso denegado]",
+        'errores: [AADSTS50105, AADSTS, "n/d no tiene permisos", "usuario n/d"]',
+        "proyectos: [*]",
+        "actualizado: 2026-12-03",
+        "---",
+        "# Pasos",
+      ].join("\n")
+    );
+    writeFileSync(join(dir, "solo_otro.md"), "---\ntitulo: Otro\nerrores:\n  - ERR_OTRO\nproyectos: [otro_proyecto]\n---\n");
+    writeFileSync(join(dir, "roto.md"), "sin frontmatter");
+  });
+  const casa = (p: string, proyecto = "howmkt_pyme") => elegirRunbooks(p, [dir], proyecto, REGLAS_POR_DEFECTO);
+
+  it("lee los runbooks e ignora los rotos", () => {
+    expect(leerRunbooks([dir, join(dir, "no_existe")]).map((r) => r.titulo)).toEqual(["Usuario no puede entrar a una app HOW (SSO Azure)", "Otro"]);
+  });
+  it("casa por error, por señal con incidencia y por varias señales", () => {
+    expect(casa("usuario no puede entrar, n/d no tiene permisos")).toHaveLength(1);
+    expect(casa("le sale AADSTS50105")[0].casan).toContain("AADSTS");
+    expect(casa("no me deja entrar a howmkt")).toHaveLength(1);
+    expect(casa("necesito dar acceso, es un alta de usuario")).toHaveLength(1);
+  });
+  it("no casa con peticiones sin relación ni con una señal genérica sin incidencia", () => {
+    expect(casa("añade una columna a la tabla")).toHaveLength(0);
+    expect(casa("sin acceso a internet hoy")).toHaveLength(0);
+  });
+  it("respeta el filtro de proyectos y el máximo", () => {
+    expect(casa("ERR_OTRO")).toHaveLength(0);
+    expect(casa("ERR_OTRO", "otro_proyecto")).toHaveLength(1);
+    expect(casa("AADSTS ERR_OTRO", "otro_proyecto").length).toBeLessThanOrEqual(2);
+  });
+  it("lineasRunbook usa runbooks_dirs de las reglas", () => {
+    const reglas = mezclar(REGLAS_POR_DEFECTO, { runbooks_dirs: [dir] });
+    const l = lineasRunbook("le sale AADSTS50105", join(tmp("cp-proy-"), "howmkt_pyme"), reglas);
+    expect(l[0].texto).toMatch(/^Runbook: .*acceso_sso\.md \(casó: AADSTS50105, AADSTS\)\. Léelo antes de diagnosticar\.$/);
   });
 });

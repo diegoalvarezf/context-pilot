@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { aplicarAlias, cruceEntreProyectos, formatHandoffHeader, isRecentHandoff, leerProyectos, cargarReglas, lineaRuta, type IContextEngine } from "context-pilot-engine";
+import { aplicarAlias, cruceEntreProyectos, formatHandoffHeader, isRecentHandoff, leerProyectos, cargarReglas, lineaRuta, lineasRunbook, type IContextEngine } from "context-pilot-engine";
 import { existsSync } from "node:fs";
 
 export const pilotSchema = z.object({
@@ -17,6 +17,7 @@ export function guidance(task: string, projectPath: string, agent: string): stri
   const root = aplicarAlias(projectPath);
   const r = lineaRuta(task, { root, agente: agent });
   if (r) out.push(r.texto);
+  for (const rb of lineasRunbook(task, root)) out.push(rb.texto);
   try {
     const raices = [...new Set(leerProyectos(cargarReglas().proyectos_md).map((x) => x.ruta).filter((x) => existsSync(x)))];
     const c = cruceEntreProyectos(task, root, raices);

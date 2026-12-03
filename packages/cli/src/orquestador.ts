@@ -13,6 +13,7 @@ import {
   esRutaVieja,
   filtrarDichos,
   lineaRuta,
+  lineasRunbook,
   userWords,
   raizProyecto,
   revisarCierre,
@@ -184,6 +185,10 @@ export function extraPrompt(raw: string, root: string | null, agente: string, es
     if (r) {
       out.contexto.push(r.texto);
       out.motivos.push(`ruta:${r.tipo ?? "-"}:${r.mapa ?? "-"}`);
+    }
+    for (const rb of lineasRunbook(userWords(e.prompt), root ?? undefined)) {
+      out.contexto.push(rb.texto);
+      out.motivos.push(`runbook:${rb.ruta}`);
     }
   }
   if (root && esRutaVieja(e.cwd ?? root)) {

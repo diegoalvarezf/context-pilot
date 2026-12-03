@@ -89,6 +89,8 @@ export type { Idioma, Reglas, Nivel, ReglaPolicia, ReglaGuia, PerfilAgente, Regl
 export { normalizar, raices, contieneFrase } from "./orquestador/texto.js";
 export { clasificar, filasMapa, elegirMapa, lineaRuta } from "./orquestador/guia.js";
 export type { Clasificacion, FilaMapa, MapaElegido } from "./orquestador/guia.js";
+export { leerRunbooks, elegirRunbooks, dirsRunbooks, lineasRunbook, parsearRunbook, MAX_RUNBOOKS } from "./orquestador/runbooks.js";
+export type { Runbook, RunbookElegido } from "./orquestador/runbooks.js";
 export { leerLecciones, leccionesPara } from "./orquestador/lecciones.js";
 export type { Leccion, LeccionPuntuada } from "./orquestador/lecciones.js";
 export { componerBrief, BRIEF_MIN_CONFIDENCE } from "./orquestador/brief.js";

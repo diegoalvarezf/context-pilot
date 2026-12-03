@@ -88,6 +88,8 @@ export interface Reglas {
   idioma?: Idioma | "auto";
   /** Ficheros del proyecto (rutas relativas) que se cargan al abrir sesión, además del mapa y las lecciones */
   inicio?: string[];
+  /** Carpetas con runbooks de incidencias (markdown con frontmatter), además de `<proyecto>/docs/runbooks` */
+  runbooks_dirs?: string[];
 }
 
 // Lo propio de cada instalación (alias de carpetas, nombres de subagentes, bases de datos, reglas extra) va en
@@ -122,7 +124,7 @@ export function reglasPorDefecto(idioma: Idioma = "es"): Reglas {
         tipo: "incidencia",
         si: [
           "error", "falla", "fallo", "no funciona", "no va", "no carga", "no sale", "no aparece", "no deja", "no cuadra", "bloque",
-          "por debajo del minimo", "incidencia", "ticket", "se queja", "reporta", "negativo",
+          "por debajo del minimo", "no puede entrar", "no puede acceder", "no tiene permisos", "no me deja", "incidencia", "ticket", "se queja", "reporta", "negativo",
           "bug", "broken", "crash", "fails", "failing", "not working", "doesn't work", "does not work", "exception", "stack trace",
           "regression", "wrong result",
         ],
@@ -169,7 +171,7 @@ export function reglasPorDefecto(idioma: Idioma = "es"): Reglas {
         id: "secretos",
         accion: "*",
         // Claves privadas y credenciales de nube: nunca se leen ni se copian
-        patron: "(^|[\\\\/\\s])(\\.ssh[\\\\/]+id_[a-z0-9_]+(?!\\.pub)\\b|\\.aws[\\\\/]+credentials|\\.netrc\\b|\\.config[\\\\/]+gcloud[\\\\/]+(credentials|application_default_credentials))",
+        patron: "(?<!\\bssh\\b[^|;&]*-i\\s+\\S*|\\bscp\\b[^|;&]*-i\\s+\\S*)(^|[\\\\/\\s])(\\.ssh[\\\\/]+id_[a-z0-9_]+(?!\\.pub)\\b|\\.aws[\\\\/]+credentials|\\.netrc\\b|\\.config[\\\\/]+gcloud[\\\\/]+(credentials|application_default_credentials))",
         nivel: "deny",
         motivo: t(
           "Claves privadas y credenciales (ssh, aws, gcloud, .netrc) no se leen, copian ni modifican desde aquí.",
@@ -222,6 +224,7 @@ export function reglasPorDefecto(idioma: Idioma = "es"): Reglas {
     proyectos_md: "",
     bases_datos: [],
     inicio: [],
+    runbooks_dirs: [],
     idioma,
   };
 }
@@ -299,6 +302,7 @@ export function mezclar(base: Reglas, propias: Partial<Reglas>): Reglas {
     proyectos_md: propias.proyectos_md ?? base.proyectos_md,
     bases_datos: propias.bases_datos ?? base.bases_datos,
     inicio: propias.inicio ?? base.inicio ?? [],
+    runbooks_dirs: propias.runbooks_dirs ?? base.runbooks_dirs ?? [],
     idioma: propias.idioma ?? base.idioma,
     ...(propias.reglas_equipo ?? base.reglas_equipo ? { reglas_equipo: propias.reglas_equipo ?? base.reglas_equipo } : {}),
   };
