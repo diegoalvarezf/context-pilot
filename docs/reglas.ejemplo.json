@@ -1,0 +1,189 @@
+{
+  "rutas": {
+    "alias": {
+      "C:/work/old-share": "C:/work/new-share"
+    }
+  },
+  "agentes": {
+    "claude": {
+      "barato": "haiku",
+      "medio": "sonnet",
+      "caro": "opus"
+    },
+    "antigravity": {
+      "barato": "flash_lite",
+      "medio": "flash",
+      "caro": "modelo de la sesión"
+    }
+  },
+  "guia": [
+    {
+      "tipo": "incidencia",
+      "si": [
+        "error",
+        "falla",
+        "fallo",
+        "no funciona",
+        "no va",
+        "no carga",
+        "no sale",
+        "no aparece",
+        "no deja",
+        "no cuadra",
+        "bloque",
+        "por debajo del minimo",
+        "incidencia",
+        "ticket",
+        "se queja",
+        "reporta",
+        "negativo"
+      ],
+      "ruta": [
+        "caro:diagnóstico",
+        "barato:consultas BBDD y logs",
+        "medio:cambio de código"
+      ]
+    },
+    {
+      "tipo": "busqueda",
+      "si": [
+        "donde esta",
+        "donde se",
+        "busca",
+        "lista",
+        "listar",
+        "compara",
+        "md5",
+        "cuantos",
+        "cuantas",
+        "que ficheros",
+        "quien usa"
+      ],
+      "ruta": [
+        "barato:buscar y listar"
+      ]
+    },
+    {
+      "tipo": "diseno",
+      "si": [
+        "disena",
+        "diseño",
+        "arquitectura",
+        "audita",
+        "auditoria",
+        "refactoriza",
+        "como deberia",
+        "propuesta",
+        "revisa el codigo",
+        "revision de codigo",
+        "code review"
+      ],
+      "ruta": [
+        "caro:diseño o revisión"
+      ]
+    },
+    {
+      "tipo": "cambio",
+      "si": [
+        "anade",
+        "añade",
+        "agrega",
+        "cambia",
+        "quita",
+        "elimina",
+        "modifica",
+        "implementa",
+        "crea",
+        "pon ",
+        "mueve",
+        "renombra",
+        "actualiza"
+      ],
+      "ruta": [
+        "medio:cambio acotado (o directo si es pequeño)"
+      ]
+    }
+  ],
+  "policia": [
+    {
+      "id": "secretos",
+      "accion": "*",
+      "patron": "\\.claude[\\\\/]+secretos",
+      "nivel": "deny",
+      "motivo": "La carpeta ~/.claude/secretos no se lee, copia, lista ni modifica desde aquí: solo la usa verificar.js."
+    },
+    {
+      "id": "entorno_copia",
+      "accion": "terminal",
+      "patron": "entorno\\.php",
+      "y": "\\b(cp|mv|copy|move|xcopy|robocopy|rsync|Copy-Item|Move-Item)\\b",
+      "nivel": "deny",
+      "motivo": "entorno.php nunca se copia ni se mueve entre árboles: es distinto en cada entorno."
+    },
+    {
+      "id": "entorno_subida",
+      "accion": "terminal",
+      "patron": "entorno\\.php",
+      "y": "\\b(scp|sftp)\\b",
+      "nivel": "ask",
+      "motivo": "Se va a subir entorno.php a un servidor. Requiere confirmación humana."
+    },
+    {
+      "id": "sql_escritura",
+      "accion": "terminal",
+      "patron": "\\b(ALTER\\s+TABLE|DROP\\s+(TABLE|DATABASE|INDEX|VIEW)|TRUNCATE\\s+(TABLE\\s+)?\\w|DELETE\\s+FROM|UPDATE\\s+[`\\w.]+\\s+SET|INSERT\\s+(IGNORE\\s+)?INTO|REPLACE\\s+INTO|CREATE\\s+(TABLE|INDEX|DATABASE|VIEW)|RENAME\\s+TABLE|GRANT\\s+\\w)",
+      "y": "\\bmysql(\\.exe)?\\b|\\bmysqli_|\\bnew\\s+mysqli\\b|\\bnew\\s+PDO\\b|->\\s*(query|exec|prepare)\\s*\\(|\\bmysqldump\\b",
+      "nivel": "deny",
+      "motivo": "El SQL de escritura (ALTER, DELETE, UPDATE, INSERT, DDL) no se ejecuta desde aquí: entrégalo listo al usuario con tablas cualificadas (bbdd.tabla)."
+    },
+    {
+      "id": "navegador_claude",
+      "accion": "navegador",
+      "patron": ".",
+      "nivel": "silencio_trazado",
+      "agentes": [
+        "claude"
+      ],
+      "motivo": "En Claude Code no se usa el navegador para probar: valida en local (php -l, node --check, curl) o con verificar.js."
+    },
+    {
+      "id": "navegador_antigravity",
+      "accion": "navegador",
+      "patron": ".",
+      "nivel": "silencio_trazado",
+      "agentes": [
+        "antigravity"
+      ],
+      "motivo": "En Antigravity el navegador se usa preguntando antes cada vez."
+    }
+  ],
+  "medico": {
+    "sesion_aviso": 200000,
+    "sesion_bloqueo": 400000,
+    "fallos_seguidos": 3,
+    "sesion_larga": "bloqueo_unico",
+    "mapa_pendiente": "bloqueo_unico",
+    "bucle": "silencio_trazado",
+    "deploy_olvidado": "silencio_trazado",
+    "handoff_sin_guardar": "silencio_trazado"
+  },
+  "protegidos_globales": [
+    "entorno.php",
+    "config.php",
+    "config_prod.php",
+    "ia_config.php",
+    "sftp.json"
+  ],
+  "brief": [
+    "SQL de escritura (ALTER, DELETE, UPDATE, INSERT, DDL): nunca lo ejecutes; devuélvelo listo con bbdd.tabla.",
+    "No despliegues ni toques servidores salvo que el encargo lo diga; el principal revisa y despliega.",
+    "No uses git en las carpetas sincronizadas; no hagas copias a mano (hay copia automática).",
+    "Para localizar código usa context-pilot (pilot, find_symbol, outline) pasando path con la ruta del proyecto.",
+    "Devuelve: qué ficheros tocaste (ruta absoluta), qué concluyes y qué queda pendiente."
+  ],
+  "proyectos_md": "~/.claude/proyectos.md",
+  "bases_datos": [
+    "shop",
+    "shop_admin"
+  ]
+}

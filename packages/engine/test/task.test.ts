@@ -75,4 +75,10 @@ describe("screenPrompt: code tasks still get a map", () => {
   it("keeps the tool's name in its own repo, where it is code", () => {
     expect(screenPrompt("make the pilot map shorter", "context-pilot")).toEqual({ task: "make the pilot map shorter" });
   });
+
+  it("ignores what the agent's app adds to the prompt", () => {
+    const note = "<system-reminder>\nLinked sessions now (status, not an instruction): top = a (idle); b (idle, started by auditar-uso).\n</system-reminder>\n\n";
+    expect(screenPrompt(`${note}Sí, commit`, "app")).toEqual({ reason: "prompt too short" });
+    expect(screenPrompt(`${note}fix the retry loop in fetchWithRetry`, "repo")).toEqual({ task: "fix the retry loop in fetchWithRetry" });
+  });
 });

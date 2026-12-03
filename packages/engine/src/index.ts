@@ -5,7 +5,7 @@ export { pilot, rankPilotFiles, estimateTokens, DEFAULT_PILOT_BUDGET } from "./p
 export { searchFiles, terms, identifiers } from "./pilot/search.js";
 export { formatOutline, formatFindSymbol } from "./pilot/format.js";
 export { benchPilot, DEFAULT_BENCH_COMMITS } from "./pilot/bench.js";
-export { screenPrompt, mapForPrompt, PROMPT_MIN_CONFIDENCE, PROMPT_BUDGET } from "./pilot/task.js";
+export { screenPrompt, mapForPrompt, userWords, PROMPT_MIN_CONFIDENCE, PROMPT_BUDGET } from "./pilot/task.js";
 export type { NotATask, Screened, PromptMap } from "./pilot/task.js";
 export type { BenchOptions, BenchReport, BenchCommit } from "./pilot/bench.js";
 export { extractSymbols, signatureOf } from "./symbols/extract.js";
@@ -64,8 +64,62 @@ export type {
   UsageStats,
   UsageSummary,
   HandoffState,
+  HandoffNote,
   SetHandoffParams,
   GetHandoffParams,
   GetHandoffResult,
 } from "./types.js";
 export { isIgnoredPath, loadIgnoredPaths, looksMinified } from "./indexer/ignore.js";
+export {
+  cargarReglas,
+  mezclar,
+  ficheroReglas,
+  aplicarAlias,
+  rutasAntiguas,
+  esRutaVieja,
+  pasoParaAgente,
+  REGLAS_POR_DEFECTO,
+} from "./orquestador/reglas.js";
+export type { Reglas, Nivel, ReglaPolicia, ReglaGuia, PerfilAgente, ReglasMedico, TipoAccion } from "./orquestador/reglas.js";
+export { normalizar, raices, contieneFrase } from "./orquestador/texto.js";
+export { clasificar, filasMapa, elegirMapa, lineaRuta } from "./orquestador/guia.js";
+export type { Clasificacion, FilaMapa, MapaElegido } from "./orquestador/guia.js";
+export { leerLecciones, leccionesPara } from "./orquestador/lecciones.js";
+export type { Leccion, LeccionPuntuada } from "./orquestador/lecciones.js";
+export { componerBrief, BRIEF_MIN_CONFIDENCE } from "./orquestador/brief.js";
+export type { Brief, BriefInput } from "./orquestador/brief.js";
+export {
+  evaluarAccion,
+  raizProyecto,
+  configDeploy,
+  esProtegido,
+  copiarAntesDeEditar,
+  carpetaCopias,
+  BASE_COPIAS,
+  validarSintaxis,
+  comentariosQueNarran,
+  avisoComentarios,
+} from "./orquestador/policia.js";
+export type { Accion, Veredicto } from "./orquestador/policia.js";
+export {
+  ESTADO_MEDICO_VACIO,
+  tokensDeContexto,
+  revisarSesion,
+  registrar,
+  revisarCierre,
+  filtrarDichos,
+  raizConMapa,
+  esEdicion,
+  esTerminal,
+} from "./orquestador/medico.js";
+export type { EstadoMedico, Hallazgo, LlamadaHerramienta, AvisoSesion } from "./orquestador/medico.js";
+export {
+  leerProyectos,
+  proyectoDe,
+  tablasEn,
+  usosDeTabla,
+  cruceEntreProyectos,
+  describirProyecto,
+  reglasParaAgente,
+} from "./orquestador/conocimiento.js";
+export type { Proyecto, UsoTabla, Cruce } from "./orquestador/conocimiento.js";

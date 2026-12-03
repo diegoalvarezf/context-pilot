@@ -406,15 +406,17 @@ export function countSymbols(db: DatabaseSync, projectId: string): number {
 
 export function recordMcpUsage(db: DatabaseSync, usage: RecordUsageParams): void {
   db.prepare(`
-    INSERT INTO mcp_usage (created_at, project_path, tool, response_tokens, full_files_tokens, saved_tokens)
-    VALUES (?, ?, ?, ?, ?, ?)
+    INSERT INTO mcp_usage (created_at, project_path, tool, response_tokens, full_files_tokens, saved_tokens, agent, session)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     usage.createdAt ?? Date.now(),
     usage.projectPath,
     usage.tool,
     usage.responseTokens,
     usage.fullFilesTokens,
-    usage.savedTokens
+    usage.savedTokens,
+    usage.agent ?? null,
+    usage.session ?? null
   );
 }
 
@@ -485,6 +487,7 @@ export interface HandoffRow {
   next_steps: string | null;
   agent: string | null;
   updated_at: string;
+  notes: string | null;
 }
 
 export function setHandoff(
@@ -507,6 +510,26 @@ export function setHandoff(
       agent = excluded.agent,
       updated_at = excluded.updated_at
   `).run(projectId, summary, JSON.stringify(activeFiles), nextSteps ?? null, agent ?? null, ts);
+}
+
+/** Añade una nota al handoff sin pisar el resumen; guarda las últimas `max`. Crea el handoff si no existe. */
+export function addHandoffNote(db: DatabaseSync, projectId: string, note: { ts: string; agent?: string; text: string }, max = 10): void {
+  const row = getHandoff(db, projectId);
+  let notes: unknown[] = [];
+  try {
+    notes = row?.notes ? (JSON.parse(row.notes) as unknown[]) : [];
+  } catch {
+    notes = [];
+  }
+  notes = [...notes, note].slice(-max);
+  if (row) {
+    db.prepare(`UPDATE handoffs SET notes = ? WHERE project_id = ?`).run(JSON.stringify(notes), projectId);
+  } else {
+    db.prepare(`
+      INSERT INTO handoffs (project_id, summary, active_files, next_steps, agent, updated_at, notes)
+      VALUES (?, ?, '[]', NULL, ?, ?, ?)
+    `).run(projectId, "(solo notas)", note.agent ?? null, note.ts, JSON.stringify(notes));
+  }
 }
 
 export function getHandoff(db: DatabaseSync, projectId: string): HandoffRow | undefined {

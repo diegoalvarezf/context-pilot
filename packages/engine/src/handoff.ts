@@ -16,5 +16,8 @@ export function formatHandoffHeader(handoff: HandoffState): string {
   if (handoff.nextSteps && handoff.nextSteps.trim().length > 0) {
     parts.push(`Next: ${handoff.nextSteps.trim()}`);
   }
+  // Notas posteriores al resumen (subagentes, la otra IA): las 3 últimas
+  const recientes = (handoff.notes ?? []).filter((n) => n.ts >= handoff.updatedAt).slice(-3);
+  if (recientes.length) parts.push(`Notes: ${recientes.map((n) => `[${n.agent ?? "?"}] ${n.text}`).join(" / ")}`);
   return parts.join(" | ");
 }

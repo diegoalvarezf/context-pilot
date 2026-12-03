@@ -1,0 +1,64 @@
+# Orchestrator
+
+context-pilot does two jobs, as its name says:
+
+- **Context** = a bridge, so knowledge travels between the main agent and its subagents, between AI tools (Claude Code,
+  Antigravity…) and between projects.
+- **Pilot** = steering, in three roles: **Guide** (which way and who does it), **Police** (what is never done) and
+  **Doctor** (what is going wrong in the session).
+
+The rule above all others: **few, precise interventions**. Silence is the default. Each rule says something once per
+session, and a new rule starts as `silencio_trazado` (evaluated and traced, never said) until `informe` shows it is right.
+
+## Architecture
+
+```
+~/.context-pilot/reglas.json   one rules file for every agent (Claude Code, Antigravity…), over generic defaults
+<project>/docs/feature_map/    feature maps (README table: feature | file | how people name it)
+<project>/tasks/lessons.md     lessons, one "## title (date)" block each
+projects index (proyectos_md)  optional markdown tables: project | local path | target | databases
+                │
+engine/src/orquestador/        reglas · texto · guia · lecciones · brief · policia · medico · conocimiento
+                │              (ligero.ts: the parts with no SQLite or tree-sitter)
+       ┌────────┴──────────────────────────┐
+CLI hooks: context-pilot on <event>     MCP tools, for agents without hooks
+```
+
+Every hook call that speaks, fails or matches a rule leaves a line in `~/.context-pilot/trace.jsonl`.
+
+## What covers what
+
+| Need | Claude Code hook | MCP tool (Antigravity, subagents, manual) |
+|---|---|---|
+| State between sessions and agents | `on prompt` (handoff header) | `handoff` get / set / `nota` |
+| Route for the task: type, feature map, which agent gets each part | `on prompt` (a `Ruta:` line) | `pilot` |
+| Brief for a subagent: right project path, map, matching lessons, hard rules | `on pre` (Agent/Task keeps the assignment) → `on subagent-start` (`additionalContext`) | `brief` |
+| What a subagent did | `on subagent-stop` (note in the handoff; blocks once if it edited under an old path) | `handoff` `nota` |
+| Shared rules | — | `reglas` |
+| Police: secrets folder, SQL writes run against a database, environment files, protected files (asks), backup before editing | `on pre` | `check_action` |
+| Syntax after an edit (exit 2, like a failing check) and comments that narrate history (warning) | `on post` | `estado` |
+| Doctor: long session, file missing from the feature map, failing-command loop, forgotten deploy, unsaved handoff | `on prompt`, `on post`, `on post-fallo`, `on stop` | `estado` |
+| Across projects: who uses a table, lessons and maps of other projects | inside `pilot` (at most one, high score) | `conocimiento` |
+
+`on pre`, `on post` and `on post-fallo` run on every tool call, so `cli/src/index.ts` sends them to `rapido.ts`, which
+skips commander and the engine (about 100 ms over node's own start-up).
+
+## Rules file
+
+`~/.context-pilot/reglas.json` is merged over `REGLAS_POR_DEFECTO` (`engine/src/orquestador/reglas.ts`): `policia`
+rules merge by `id`, `rutas.alias`, `agentes` and `medico` merge by key, the rest replace. Example: `docs/reglas.ejemplo.json`.
+
+- `rutas.alias`: old folder → current folder. Handoffs and telemetry saved under the old path are read from the new
+  one; editing under an old path is denied; terminal commands on it are only traced.
+- `agentes`: the cheap / medium / expensive subagent or model for each AI tool.
+- `guia`: task types, the words that give them away and their route.
+- `policia`: regex rules with a level (`deny`, `ask`, `aviso`, `silencio_trazado`, `apagado`), optionally per agent.
+- `medico`: thresholds and the level of each Doctor rule.
+- `bases_datos`: databases whose qualified tables (`db.table`) are looked up across projects.
+
+## Measuring
+
+`context-pilot informe --since 7d` reads the Claude Code transcripts (`~/.claude/projects`), the trace and the MCP usage
+by agent: share of sessions that used context-pilot before their first search, subagents that got a brief, delegation
+per subagent type, shell calls of the main agent, tokens per session, failing-command loops, and how often each rule
+spoke or stayed silent. A rule that is ignored more than about 20 % of the time goes down a level or is removed.

@@ -1,0 +1,222 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from "fs";
+import { tmpdir } from "os";
+import { join } from "path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  aplicarAlias,
+  clasificar,
+  comentariosQueNarran,
+  ContextEngine,
+  elegirMapa,
+  ESTADO_MEDICO_VACIO,
+  evaluarAccion,
+  filasMapa,
+  filtrarDichos,
+  leccionesPara,
+  leerLecciones,
+  leerProyectos,
+  lineaRuta,
+  mezclar,
+  REGLAS_POR_DEFECTO,
+  registrar,
+  revisarCierre,
+  rutasAntiguas,
+  tablasEn,
+  type Reglas,
+} from "../src/index.js";
+
+const tmp = (n: string) => mkdtempSync(join(tmpdir(), n));
+
+describe("policía (mismas decisiones que ~/.claude/hooks/reglas.js)", () => {
+  const r = REGLAS_POR_DEFECTO;
+  it("deniega secretos, copiar entorno.php y SQL de escritura ejecutado", () => {
+    expect(evaluarAccion({ tipo: "leer", fichero: "C:/Users/x/.claude/secretos/sesion.json" }, "claude", r).decision).toBe("deny");
+    expect(evaluarAccion({ tipo: "terminal", comando: "cp entorno.php ../otro/" }, "claude", r).decision).toBe("deny");
+    expect(evaluarAccion({ tipo: "terminal", comando: 'mysql -e "DELETE FROM shop.t WHERE 1"' }, "claude", r).decision).toBe("deny");
+    expect(evaluarAccion({ tipo: "terminal", comando: "scp entorno.php host:/x" }, "claude", r).decision).toBe("ask");
+  });
+  it("deja pasar el SQL de escritura que solo se escribe y los comandos normales", () => {
+    expect(evaluarAccion({ tipo: "terminal", comando: "echo 'DELETE FROM shop.t' > sql.txt" }, "claude", r).decision).toBe(null);
+    expect(evaluarAccion({ tipo: "terminal", comando: "php -l index.php" }, "claude", r).decision).toBe(null);
+  });
+  it("deniega editar en la carpeta antigua y pide confirmación en ficheros protegidos", () => {
+    const conAlias = mezclar(r, { rutas: { alias: { "C:\\work\\old-share": "C:\\work\\new-share" } } });
+    const v = evaluarAccion({ tipo: "editar", fichero: "C:\\work\\old-share\\app\\a.php" }, "claude", conAlias);
+    expect(v.decision).toBe("deny");
+    expect(v.regla).toBe("ruta_vieja");
+    expect(evaluarAccion({ tipo: "editar", fichero: join(tmp("cp-pol-"), "entorno.php") }, "claude", r).decision).toBe("ask");
+  });
+  it("las reglas en silencio_trazado no deciden pero se identifican, y solo para su agente", () => {
+    const v = evaluarAccion({ tipo: "navegador", comando: "navigate" }, "claude", r);
+    expect(v.decision).toBe(null);
+    expect(v.regla).toBe("navegador_claude");
+    expect(evaluarAccion({ tipo: "navegador", comando: "navigate" }, "antigravity", r).regla).toBe("navegador_antigravity");
+  });
+  it("el fichero de reglas puede cambiar el nivel de una regla por id", () => {
+    const propias = mezclar(r, { policia: [{ id: "navegador_claude", nivel: "deny" } as Reglas["policia"][number]] });
+    expect(evaluarAccion({ tipo: "navegador", comando: "x" }, "claude", propias).decision).toBe("deny");
+  });
+  it("detecta comentarios nuevos que narran historia", () => {
+    expect(comentariosQueNarran("a.php", "// Añadido a petición de negocio\n$x = 1;", "")).toHaveLength(1);
+    expect(comentariosQueNarran("a.php", "// Calcula el tope mínimo\n", "")).toHaveLength(0);
+    expect(comentariosQueNarran("a.md", "// cambiado ayer", "")).toHaveLength(0);
+  });
+});
+
+describe("alias de rutas", () => {
+  const vieja = "C:\\work\\old-share";
+  const buena = "C:\\work\\new-share";
+  const r = mezclar(REGLAS_POR_DEFECTO, { rutas: { alias: { [vieja]: buena } } });
+  it("lleva la ruta vieja a la buena y al revés", () => {
+    expect(aplicarAlias(`${vieja}\\app`, r)).toBe(`${buena}\\app`);
+    expect(aplicarAlias("C:\\otra\\cosa", r)).toBe("C:\\otra\\cosa");
+    expect(rutasAntiguas(`${buena}\\app`, r)).toEqual([`${vieja}\\app`]);
+  });
+});
+
+describe("guía", () => {
+  let root: string;
+  beforeAll(() => {
+    root = tmp("cp-guia-");
+    mkdirSync(join(root, "docs", "feature_map"), { recursive: true });
+    writeFileSync(
+      join(root, "docs", "feature_map", "README.md"),
+      [
+        "| Funcionalidad | Fichero | Cómo la nombran |",
+        "|---|---|---|",
+        "| Información cliente | [`02_informacion_cliente.md`](02_informacion_cliente.md) | ficha, cartera, líneas móviles, \"cliente no encontrado\" |",
+        "| Nueva oferta de migración | [`04_nueva_oferta_migracion.md`](04_nueva_oferta_migracion.md) | nueva oferta, importe por debajo del mínimo, ARPU, tope mínimo |",
+        "| Gestión de cartera | [`09_cartera.md`](09_cartera.md) | cartera, gestión de cartera, retorno de contacto |",
+      ].join("\n")
+    );
+  });
+  it("clasifica incidencias y calla con la conversación", () => {
+    expect(clasificar("al configurar la oferta sale un error de importe")?.tipo).toBe("incidencia");
+    expect(clasificar("dónde está la función que calcula el ARPU")?.tipo).toBe("busqueda");
+    expect(clasificar("vale, gracias")).toBe(null);
+  });
+  it("elige el mapa solo cuando no hay duda", () => {
+    const filas = filasMapa(root);
+    expect(filas).toHaveLength(3);
+    expect(elegirMapa("bloqueo por importe por debajo del mínimo en la nueva oferta", filas)?.fila.fichero).toBe("04_nueva_oferta_migracion.md");
+    // "cartera" sola está en dos mapas: duda → nada
+    expect(elegirMapa("revisa la cartera", filas)).toBe(null);
+    expect(elegirMapa("en gestión de cartera no sale el retorno de contacto", filas)?.fila.fichero).toBe("09_cartera.md");
+  });
+  it("la línea de ruta usa los agentes de cada IA", () => {
+    const c = lineaRuta("el tope mínimo da error en la nueva oferta", { root, agente: "claude", reglas: REGLAS_POR_DEFECTO });
+    expect(c?.texto).toMatch(/incidencia en mapa docs\/feature_map\/04_nueva_oferta_migracion\.md/);
+    expect(c?.texto).toMatch(/opus/);
+    expect(lineaRuta("el tope mínimo da error", { agente: "antigravity", reglas: REGLAS_POR_DEFECTO })?.texto).toMatch(/flash_lite/);
+  });
+});
+
+describe("lecciones", () => {
+  it("saca solo las que comparten vocabulario con la tarea", () => {
+    const root = tmp("cp-lecc-");
+    mkdirSync(join(root, "tasks"));
+    writeFileSync(
+      join(root, "tasks", "lessons.md"),
+      [
+        "# Lecciones",
+        "## Dar a los agentes la ruta buena (2026-12-02)",
+        "- Contexto: un agente trabajó en la carpeta antigua y modificó una copia vieja.",
+        "- Regla: en cada encargo indicar la ruta buena y comprobar con md5.",
+        "## Excepción anterior a cambio de cálculo (2026-11-11)",
+        "- Contexto: excepción 100 con importe solicitado que no cuadra.",
+        "- Regla: el comercial solicita una nueva excepción, no UPDATE.",
+      ].join("\n")
+    );
+    const l = leerLecciones(root);
+    expect(l).toHaveLength(2);
+    const r = leccionesPara("la excepción tiene un importe solicitado que no cuadra con la oferta", l, 3, 1);
+    expect(r[0].titulo).toMatch(/Excepción anterior/);
+    expect(r[0].regla).toMatch(/nueva excepción/);
+    expect(leccionesPara("cambia el color del botón", l)).toHaveLength(0);
+  });
+});
+
+describe("médico", () => {
+  it("apunta ediciones sin deploy y las quita con la salida de deploy.js", () => {
+    const root = tmp("cp-med-");
+    mkdirSync(join(root, ".claude"));
+    writeFileSync(join(root, ".claude", "deploy.json"), "{}");
+    mkdirSync(join(root, "modules"));
+    writeFileSync(join(root, "modules", "a.php"), "<?php\n");
+    const e = structuredClone(ESTADO_MEDICO_VACIO);
+    registrar(e, { herramienta: "Edit", entrada: { file_path: join(root, "modules", "a.php") }, salida: "", fallo: false, cwd: root }, REGLAS_POR_DEFECTO);
+    const antes = revisarCierre(e, REGLAS_POR_DEFECTO);
+    expect(antes.map((h) => h.regla)).toEqual(["deploy_olvidado", "handoff_sin_guardar"]);
+    registrar(e, { herramienta: "Bash", entrada: { command: "node deploy.js modules/a.php" }, salida: "OK    server-1 modules/a.php md5=abc\nDEPLOY CORRECTO", fallo: false, cwd: root }, REGLAS_POR_DEFECTO);
+    registrar(e, { herramienta: "mcp__context-pilot__handoff", entrada: { action: "set", summary: "x" }, salida: "", fallo: false, cwd: root }, REGLAS_POR_DEFECTO);
+    expect(revisarCierre(e, REGLAS_POR_DEFECTO)).toHaveLength(0);
+  });
+  it("avisa del comando en bucle a la tercera y se reinicia si sale bien", () => {
+    const e = structuredClone(ESTADO_MEDICO_VACIO);
+    const fallo = () => registrar(e, { herramienta: "Bash", entrada: { command: "php -l x.php" }, salida: "error", fallo: true, cwd: null }, REGLAS_POR_DEFECTO);
+    expect(fallo()).toBe(null);
+    expect(fallo()).toBe(null);
+    expect(fallo()?.regla).toBe("bucle");
+    registrar(e, { herramienta: "Bash", entrada: { command: "php -l x.php" }, salida: "ok", fallo: false, cwd: null }, REGLAS_POR_DEFECTO);
+    expect(fallo()).toBe(null);
+  });
+  it("cada aviso se dice una vez y los silenciados no se dicen", () => {
+    const e = structuredClone(ESTADO_MEDICO_VACIO);
+    const h = { regla: "bucle" as const, nivel: "aviso" as const, texto: "x", clave: "bucle:x" };
+    expect(filtrarDichos(e, [h])).toHaveLength(1);
+    expect(filtrarDichos(e, [h])).toHaveLength(0);
+    expect(filtrarDichos(e, [{ ...h, clave: "otra", nivel: "silencio_trazado" }])).toHaveLength(0);
+  });
+});
+
+describe("conocimiento entre proyectos", () => {
+  it("lee el índice de proyectos con <base> expandido", () => {
+    const f = join(tmp("cp-proy-"), "proyectos.md");
+    writeFileSync(
+      f,
+      [
+        "- **Carpeta compartida:** `C:\\Base\\Share` → `<base>`.",
+        "| Proyecto | Ruta local | Ruta | Clave | BBDD |",
+        "|---|---|---|---|---|",
+        "| `shop_web` | `<base>\\apps\\shop_web` | `/srv/www/shop` | `~/.ssh/k` | `shop_admin`, `shop` |",
+        "- **shop_web:** nunca subir a la raíz.",
+      ].join("\n")
+    );
+    const p = leerProyectos(f);
+    expect(p).toHaveLength(1);
+    expect(p[0].ruta).toBe("C:\\Base\\Share\\apps\\shop_web");
+    expect(p[0].bbdd).toMatch(/shop_admin/);
+    expect(p[0].reglas).toMatch(/nunca subir/);
+  });
+  it("extrae tablas cualificadas", () => {
+    expect(tablasEn("SELECT * FROM shop.orders JOIN shop_admin.audit_log", ["shop", "shop_admin"])).toEqual([
+      "shop.orders",
+      "shop_admin.audit_log",
+    ]);
+  });
+});
+
+describe("handoff: notas y rutas viejas", () => {
+  let home: string;
+  let engine: ContextEngine;
+  const prev = process.env.CONTEXT_PILOT_HOME;
+  beforeAll(() => {
+    home = tmp("cp-home-");
+    process.env.CONTEXT_PILOT_HOME = home;
+    writeFileSync(join(home, "reglas.json"), JSON.stringify({ rutas: { alias: { [join(home, "vieja")]: join(home, "nueva") } } }));
+    engine = new ContextEngine(join(home, "db.sqlite"));
+  });
+  afterAll(() => {
+    engine.close();
+    if (prev === undefined) delete process.env.CONTEXT_PILOT_HOME;
+    else process.env.CONTEXT_PILOT_HOME = prev;
+  });
+  it("lee desde la ruta buena el handoff guardado con la vieja, y las notas no pisan el resumen", () => {
+    // Guardado como antes del alias: directamente bajo la ruta vieja (sin pasar por aplicarAlias)
+    engine.setHandoff({ projectPath: join(home, "nueva", "p"), summary: "resumen", agent: "claude" });
+    expect(engine.getHandoffRecord({ projectPath: join(home, "vieja", "p") })?.summary).toBe("resumen");
+    const h = engine.addHandoffNote({ projectPath: join(home, "nueva", "p"), text: "subagente editó a.php", agent: "claude/desarrollo" });
+    expect(h.summary).toBe("resumen");
+    expect(h.notes?.[0].text).toBe("subagente editó a.php");
+  });
+});

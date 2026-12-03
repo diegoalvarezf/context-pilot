@@ -19,6 +19,9 @@ import { EMPTY_HINT_STATE, formatHint, pickHints, recordHint, stateFileName, typ
 import { DEFAULT_HINT_MIN_SCORE } from "./hint.js";
 import { editedPaths, promptHash, toolCallsOf, writeTrace, type TraceRecord, type TraceResult } from "../trace.js";
 import { CLI_VERSION } from "../version.js";
+import { EVENTOS_ORQ, extraCierre, extraPrompt, responderOrquestador, raizDe, type EventoOrq } from "../orquestador.js";
+import { basename } from "path";
+import { screenPrompt } from "context-pilot-engine";
 
 // The single hook entry point for every agent: `context-pilot on <event> --hook --agent <a>`.
 // It never gets in the agent's way: anything unexpected means "nothing to say".
@@ -233,8 +236,8 @@ export async function respond(event: HookEvent, input: HookInput, root: string):
 
 export const onCommand = new Command("on")
   .description("Hook entry point for coding agents (reads the agent's hook input on stdin)")
-  .argument("<event>", `One of: ${HOOK_EVENTS.join(", ")}`)
-  .option("--agent <agent>", `One of: ${AGENTS.join(", ")}`, "claude")
+  .argument("<event>", `One of: ${[...HOOK_EVENTS, ...EVENTOS_ORQ].join(", ")}`)
+  .option("--agent <agent>", `One of: ${[...AGENTS, "antigravity"].join(", ")}`, "claude")
   .option("-p, --project <path>", "Project root path (default: the git repo of the session)")
   .option(HOOK_FLAG, "Marks the hooks context-pilot installed", false)
   .action(async (event: string, options: { agent: string; project?: string }) => {
@@ -243,23 +246,100 @@ export const onCommand = new Command("on")
     let root: string | null = null;
     let result: TraceResult = "skipped";
     let outcome: Outcome = { text: null };
+    let raw = "";
+    // Orquestador (policía, médico, brief de subagentes): su propio camino, rápido y sin el motor salvo en el brief
+    if (EVENTOS_ORQ.includes(event as EventoOrq)) {
+      let session = "default";
+      try {
+        raw = await readStdin();
+        try {
+          session = String(JSON.parse(raw || "{}").session_id ?? JSON.parse(raw || "{}").conversationId ?? "default");
+        } catch {
+          session = "default";
+        }
+        const d = await responderOrquestador(event as EventoOrq, raw, options.agent);
+        if (d.stdout) process.stdout.write(d.stdout + "\n");
+        process.exitCode = d.exitCode ?? 0;
+        result = d.dicho ? "said" : "silent";
+        outcome = { text: d.dicho ? d.motivo : null, reason: d.motivo, files: d.ficheros };
+        root = d.proyecto ?? null;
+      } catch (err) {
+        result = "error";
+        outcome = silent(String(err instanceof Error ? err.message : err).slice(0, 200));
+        process.exitCode = 0;
+      }
+      // Solo se traza lo que dijo algo o casó con una regla: cada pre de cada herramienta inundaría la traza
+      if (result !== "silent" || /:(silencio_trazado|aviso)/.test(outcome.reason ?? "")) {
+        writeTrace({
+          ts: new Date(started).toISOString(),
+          agent: options.agent,
+          event,
+          project: root,
+          session,
+          ms: Date.now() - started,
+          result,
+          reason: outcome.reason,
+          ...(outcome.files?.length ? { files: outcome.files } : {}),
+          version: CLI_VERSION,
+        });
+      }
+      return;
+    }
     try {
       if (!HOOK_EVENTS.includes(event as HookEvent)) outcome = silent("unknown event");
-      else if (!AGENTS.includes(options.agent as Agent)) outcome = silent("unknown agent");
+      else if (!AGENTS.includes(options.agent as Agent) && options.agent !== "antigravity") outcome = silent("unknown agent");
       else {
-        input = parseHookInput(await readStdin());
+        raw = await readStdin();
+        input = parseHookInput(raw);
         // Most tool calls a search hook sees aren't symbol searches (any Bash command, a regex):
         // leave at once, without git, the engine or a trace line
         if (event === "search" && !searchedName(input)) return;
         const edited = editedFiles(input)[0];
         const start = (edited && isAbsolute(edited) ? resolve(edited, "..") : null) ?? input.cwd ?? process.cwd();
         root = options.project ? resolve(options.project) : (gitRoot(start) ?? indexedRoot(start));
-        if (!root || !(existsSync(join(root, ".git")) || indexedRoot(root))) outcome = silent(NOT_A_PROJECT);
-        else {
-          outcome = await respond(event as HookEvent, input, root);
-          result = outcome.text ? "said" : "silent";
-          if (outcome.text) {
-            const reply = formatReply(options.agent as Agent, event as HookEvent, outcome.text);
+        const isProject = !!root && (existsSync(join(root, ".git")) || !!indexedRoot(root));
+        // Antigravity no es un agente de `respond` (sus formatos son otros): solo recibe lo del orquestador
+        if (!isProject || options.agent === "antigravity") outcome = silent(isProject ? "antigravity: solo orquestador" : NOT_A_PROJECT);
+        else outcome = await respond(event as HookEvent, input, root!);
+
+        // Guía y Médico se suman a lo que dijo el mapa; la sesión larga se mide también fuera de un proyecto
+        let texts = outcome.text ? [outcome.text] : [];
+        let block: string | null = null;
+        let userNote: string | undefined;
+        const extraReasons: string[] = [];
+        try {
+          if (event === "prompt") {
+            const pRoot = isProject ? root : raizDe(input.cwd);
+            const isTask = !!input.prompt && "task" in screenPrompt(input.prompt, basename(pRoot ?? input.cwd ?? "x"));
+            const x = extraPrompt(raw, pRoot, options.agent, isTask);
+            if (x.bloquear) block = x.bloquear;
+            userNote = x.aviso;
+            // La ruta va delante del mapa
+            texts = [...x.contexto, ...texts];
+            extraReasons.push(...x.motivos);
+          } else if (event === "stop") {
+            const x = extraCierre(raw);
+            if (x.texto) texts = [x.texto, ...texts];
+            extraReasons.push(...(x.texto ? ["medico:cierre"] : []), ...x.trazados.map((h) => `${h.regla}:${h.nivel}`));
+          }
+        } catch {
+          // el orquestador nunca impide el mapa
+        }
+        if (extraReasons.length) outcome = { ...outcome, reason: [outcome.reason, ...extraReasons].filter(Boolean).join(" | ") };
+        result = texts.length || block ? "said" : isProject ? "silent" : "skipped";
+        if (block) {
+          const out = options.agent === "antigravity" ? { decision: "deny", reason: block } : { decision: "block", reason: block };
+          process.stdout.write(JSON.stringify(out) + "\n");
+        } else if (texts.length) {
+          const text = texts.join("\n\n");
+          if (options.agent === "claude" && event === "prompt") {
+            const out = { ...(userNote ? { systemMessage: userNote } : {}), hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: text } };
+            process.stdout.write(JSON.stringify(out) + "\n");
+          } else if (options.agent === "antigravity") {
+            const out = event === "stop" ? { decision: "continue", reason: text } : { injectSteps: [{ systemMessage: { systemMessage: text } }] };
+            process.stdout.write(JSON.stringify(out) + "\n");
+          } else {
+            const reply = formatReply(options.agent as Agent, event as HookEvent, text);
             if (reply.stdout) process.stdout.write(reply.stdout + "\n");
             if (reply.stderr) process.stderr.write(reply.stderr + "\n");
             process.exitCode = reply.exitCode;

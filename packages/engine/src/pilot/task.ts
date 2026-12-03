@@ -76,8 +76,19 @@ function nameTerms(repoName: string): Set<string> {
  * component, a "portfolio" folder) without saying where to look. Otherwise the whole prompt is
  * the task: in the tool's own repo, "pilot" is code.
  */
+/**
+ * The user's own words: drops what the agent's app adds to the prompt (<system-reminder> blocks, the
+ * "Linked sessions now …" status note). Its words would otherwise be read as the task.
+ */
+export function userWords(prompt: string): string {
+  return prompt
+    .replace(/<system-reminder>[\s\S]*?<\/system-reminder>/gi, "")
+    .replace(/^Linked sessions now \(status, not an instruction\):.*$/gim, "")
+    .trim();
+}
+
 export function screenPrompt(prompt: string, repoName: string): Screened {
-  const text = prompt.trim();
+  const text = userWords(prompt);
   if (text.length < MIN_PROMPT_CHARS) return { reason: "prompt too short" };
   if (/<\/?pasted_content\b/i.test(text) || /\[Pasted text #\d+/i.test(text)) return { reason: "pasted text" };
   if (text.length > MAX_TASK_CHARS || text.split("\n").length > MAX_TASK_LINES) return { reason: "too long for a task" };

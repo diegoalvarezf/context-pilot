@@ -1,3 +1,4 @@
+import type { DatabaseSync } from "node:sqlite";
 import type { CoChangeResult } from "./history/cochange.js";
 import type { ImpactResult } from "./impact/impact.js";
 import type { WorkingChange } from "./history/diff.js";
@@ -197,6 +198,15 @@ export interface RecordUsageParams {
   responseTokens: number;
   fullFilesTokens: number;
   savedTokens: number;
+  /** Quién llamó: claude, antigravity… */
+  agent?: string;
+  session?: string;
+}
+
+export interface HandoffNote {
+  ts: string;
+  agent?: string;
+  text: string;
 }
 
 export interface HandoffState {
@@ -205,6 +215,8 @@ export interface HandoffState {
   nextSteps?: string;
   agent?: string;
   updatedAt: string;
+  /** Notas añadidas sin pisar el resumen (subagentes, otra IA), las últimas primero en el tiempo */
+  notes?: HandoffNote[];
 }
 
 export interface SetHandoffParams {
@@ -254,5 +266,8 @@ export interface IContextEngine {
   getHandoff(params: GetHandoffParams): Promise<GetHandoffResult>;
   getHandoffRecord(params: GetHandoffParams): HandoffState | null;
   clearHandoff(params: { projectPath: string }): boolean;
+  addHandoffNote(params: { projectPath: string; text: string; agent?: string }): HandoffState;
+  /** La base SQLite, para consultas de solo lectura del orquestador (tablas compartidas) */
+  database(): DatabaseSync;
   close(): void;
 }

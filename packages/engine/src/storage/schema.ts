@@ -136,4 +136,13 @@ export function applySchema(db: DatabaseSync): void {
       updated_at   TEXT NOT NULL
     );
   `);
+  // Columnas añadidas después: las bases ya creadas las ganan aquí
+  addColumn(db, "handoffs", "notes", "TEXT");
+  addColumn(db, "mcp_usage", "agent", "TEXT");
+  addColumn(db, "mcp_usage", "session", "TEXT");
+}
+
+function addColumn(db: DatabaseSync, table: string, column: string, type: string): void {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
+  if (!cols.some((c) => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
 }

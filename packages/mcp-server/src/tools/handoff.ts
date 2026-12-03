@@ -3,7 +3,7 @@ import type { IContextEngine } from "context-pilot-engine";
 
 export const handoffSchema = z.object({
   action: z
-    .enum(["get", "set"])
+    .enum(["get", "set", "nota"])
     .optional()
     .describe("Action: 'get' to read handoff, 'set' to record handoff. Defaults to 'set' if summary is provided, otherwise 'get'."),
   summary: z.string().optional().describe("Summary of what was done, key decisions, or current state"),
@@ -11,6 +11,7 @@ export const handoffSchema = z.object({
   nextSteps: z.string().optional().describe("What remains to be done or pending next steps"),
   agent: z.string().optional().describe("Origin agent name (e.g. 'antigravity', 'claude')"),
   path: z.string().optional().describe("Optional project root path on disk; defaults to the server working directory"),
+  note: z.string().optional().describe("For action 'nota': the note to append (a subagent's result, a finding)"),
 });
 
 export type HandoffInput = z.infer<typeof handoffSchema>;
@@ -20,7 +21,14 @@ export async function handleHandoff(
   engine: IContextEngine,
   projectPath: string
 ): Promise<string> {
-  const action = input.action ?? (input.summary ? "set" : "get");
+  const action = input.action ?? (input.note ? "nota" : input.summary ? "set" : "get");
+
+  if (action === "nota") {
+    const text = (input.note ?? input.summary ?? "").trim();
+    if (!text) return "context-pilot handoff: note is required for action 'nota'.";
+    const h = engine.addHandoffNote({ projectPath, text: text.slice(0, 600), agent: input.agent?.trim() });
+    return `Note added to the handoff of ${projectPath} (${h.notes?.length ?? 0} notes).`;
+  }
 
   if (action === "set") {
     if (!input.summary || !input.summary.trim()) {
@@ -68,6 +76,9 @@ export async function handleHandoff(
   }
   if (h.nextSteps) {
     lines.push(`Next Steps: ${h.nextSteps}`);
+  }
+  if (h.notes && h.notes.length > 0) {
+    lines.push("Notes:", ...h.notes.slice(-5).map((n) => `- ${n.ts} [${n.agent ?? "?"}] ${n.text}`));
   }
   if (result.gitStatus && result.gitStatus.trim().length > 0) {
     lines.push(`\nUncommitted git status:\n${result.gitStatus.trim()}`);

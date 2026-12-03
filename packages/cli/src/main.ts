@@ -11,6 +11,7 @@ import { hookCommand } from "./commands/hook.js";
 import { setupCommand } from "./commands/setup.js";
 import { CLI_VERSION } from "./version.js";
 import { traceCommand } from "./commands/trace.js";
+import { informeCommand } from "./commands/informe.js";
 import { doctorCommand } from "./commands/doctor.js";
 import { backtestCommand } from "./commands/backtest.js";
 import { pilotCommand } from "./commands/pilot.js";
@@ -46,6 +47,7 @@ program.addCommand(backtestCommand);
 program.addCommand(benchCommand);
 program.addCommand(onCommand);
 program.addCommand(traceCommand);
+program.addCommand(informeCommand);
 program.addCommand(doctorCommand);
 program.addCommand(handoffCommand);
 

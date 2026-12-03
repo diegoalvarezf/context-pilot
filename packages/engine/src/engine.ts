@@ -48,6 +48,7 @@ import {
   setHandoff,
   getHandoff,
   clearHandoff,
+  addHandoffNote,
 } from "./storage/sqlite.js";
 import { searchFiles } from "./pilot/search.js";
 import { DEFAULT_PILOT_BUDGET, pilot, type OutlineSymbol } from "./pilot/pilot.js";
@@ -65,6 +66,7 @@ import {
 } from "./history/cochange.js";
 import { isGitRepo, runGit } from "./history/git.js";
 import { readWorkingChanges } from "./history/diff.js";
+import { aplicarAlias, rutasAntiguas } from "./orquestador/reglas.js";
 
 const DEFAULT_COCHANGE_LIMIT = 10;
 const DEFAULT_FRESH_MS = 5 * 60_000;
@@ -414,7 +416,7 @@ export class ContextEngine implements IContextEngine {
 
   recordUsage(params: RecordUsageParams): void {
     // One key per folder, whatever the caller's spelling (C:/c:, \ or /), so stats group per project.
-    recordMcpUsage(this.db, { ...params, projectPath: pathKey(params.projectPath) });
+    recordMcpUsage(this.db, { ...params, projectPath: pathKey(aplicarAlias(params.projectPath)) });
   }
 
   getUsageStats(params?: { projectPath?: string }): UsageStats {
@@ -422,7 +424,8 @@ export class ContextEngine implements IContextEngine {
   }
 
   setHandoff(params: SetHandoffParams): HandoffState {
-    const pid = projectId(params.projectPath);
+    // El handoff se guarda siempre bajo la ruta buena (alias de rutas viejas en ~/.context-pilot/reglas.json)
+    const pid = projectId(aplicarAlias(params.projectPath));
     const active = (params.activeFiles ?? []).map((f) => toProjectPath(params.projectPath, f));
     const updatedAt = params.updatedAt ?? new Date().toISOString();
     setHandoff(this.db, pid, params.summary, active, params.nextSteps, params.agent, updatedAt);
@@ -436,9 +439,16 @@ export class ContextEngine implements IContextEngine {
   }
 
   getHandoffRecord(params: GetHandoffParams): HandoffState | null {
-    const pid = projectId(params.projectPath);
-    const row = getHandoff(this.db, pid);
+    // Ruta buena primero; si no hay, el guardado bajo una ruta vieja del mismo proyecto
+    const buena = aplicarAlias(params.projectPath);
+    const row = [buena, ...rutasAntiguas(buena)].map((p) => getHandoff(this.db, projectId(p))).find(Boolean);
     if (!row) return null;
+    let notes: HandoffState["notes"];
+    try {
+      notes = row.notes ? JSON.parse(row.notes) : undefined;
+    } catch {
+      notes = undefined;
+    }
     let activeFiles: string[] = [];
     try {
       activeFiles = JSON.parse(row.active_files) as string[];
@@ -451,7 +461,23 @@ export class ContextEngine implements IContextEngine {
       nextSteps: row.next_steps ?? undefined,
       agent: row.agent ?? undefined,
       updatedAt: row.updated_at,
+      ...(notes && notes.length ? { notes } : {}),
     };
+  }
+
+  addHandoffNote(params: { projectPath: string; text: string; agent?: string }): HandoffState {
+    const buena = aplicarAlias(params.projectPath);
+    // Si solo hay handoff bajo la ruta vieja, se trae a la buena antes de anotar
+    if (!getHandoff(this.db, projectId(buena))) {
+      const viejo = this.getHandoffRecord({ projectPath: buena });
+      if (viejo) this.setHandoff({ projectPath: buena, summary: viejo.summary, activeFiles: viejo.activeFiles, nextSteps: viejo.nextSteps, agent: viejo.agent, updatedAt: viejo.updatedAt });
+    }
+    addHandoffNote(this.db, projectId(buena), { ts: new Date().toISOString(), agent: params.agent, text: params.text });
+    return this.getHandoffRecord({ projectPath: buena })!;
+  }
+
+  database(): DatabaseSync {
+    return this.db;
   }
 
   async getHandoff(params: GetHandoffParams): Promise<GetHandoffResult> {
@@ -482,7 +508,7 @@ export class ContextEngine implements IContextEngine {
   }
 
   clearHandoff(params: { projectPath: string }): boolean {
-    const pid = projectId(params.projectPath);
+    const pid = projectId(aplicarAlias(params.projectPath));
     return clearHandoff(this.db, pid);
   }
 

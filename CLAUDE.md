@@ -58,6 +58,10 @@ parked/
 | `engine/src/storage/sqlite.ts` | `node:sqlite` — schema in `schema.ts`, queries |
 | `mcp-server/src/server.ts` | `createServer(engine, projectPath)` — registers the MCP tools |
 | `mcp-server/src/tools/*.ts` | One file per tool |
+| `engine/src/orquestador/*.ts` | Orchestrator (docs/orquestador.md): shared rules (`~/.context-pilot/reglas.json`), Guía (route line, feature map pick), lessons, subagent brief, Policía, Médico, cross-project knowledge. `ligero.ts` = no SQLite/tree-sitter, for per-tool hooks |
+| `cli/src/orquestador-ligero.ts`, `cli/src/rapido.ts` | `on pre|post|post-fallo`: fast path that skips commander and the engine (`index.ts` dispatches it) |
+| `cli/src/orquestador.ts` | `on subagent-start|subagent-stop` (brief, collect) and what Guía/Médico add to `on prompt` / `on stop` |
+| `cli/src/informe.ts`, `cli/src/commands/informe.ts` | `informe`: metrics from Claude Code transcripts + trace + MCP usage by agent |
 | `cli/src/index.ts` | Entry: installs warning filter, then dynamically imports `main.ts` |
 | `cli/src/hooks.ts` | Pure helpers: add/remove our marked block in a git hook script, our Stop hook in Claude settings |
 | `cli/src/commands/setup.ts` | `setup`: init + index + `installHooks` + `claude mcp add -s local` (removes an older entry first) |

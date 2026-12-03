@@ -12,6 +12,28 @@ import { findSymbolSchema, handleFindSymbol } from "./tools/find-symbol.js";
 import { outlineSchema, handleOutline } from "./tools/outline.js";
 import { usageStatsSchema, handleUsageStats } from "./tools/usage-stats.js";
 import { handoffSchema, handleHandoff } from "./tools/handoff.js";
+import {
+  briefSchema,
+  handleBrief,
+  reglasSchema,
+  handleReglas,
+  checkActionSchema,
+  handleCheckAction,
+  estadoSchema,
+  handleEstado,
+  conocimientoSchema,
+  handleConocimiento,
+} from "./tools/orquestador.js";
+
+/** Quién llama, para la telemetría y las reglas: claude, antigravity… (del nombre del cliente MCP) */
+export function agentFromClient(name: string | undefined): string {
+  const n = (name ?? "").toLowerCase();
+  if (n.includes("antigravity") || n.includes("gemini") || n.includes("jetski")) return "antigravity";
+  if (n.includes("claude")) return "claude";
+  return n || "desconocido";
+}
+
+let currentAgent = "desconocido";
 
 function recordTelemetry(
   engine: IContextEngine,
@@ -69,6 +91,8 @@ function recordTelemetry(
       responseTokens,
       fullFilesTokens,
       savedTokens,
+      agent: currentAgent,
+      session: String(process.pid),
     });
   } catch {
     // Non-blocking telemetry
@@ -78,8 +102,12 @@ function recordTelemetry(
 export function createServer(engine: IContextEngine, projectPath: string): McpServer {
   const server = new McpServer({
     name: "context-pilot",
-    version: "0.7.4",
+    version: "0.8.0",
   });
+  server.server.oninitialized = () => {
+    currentAgent = agentFromClient(server.server.getClientVersion()?.name);
+  };
+  const agentFor = (explicit?: string) => (explicit && explicit.trim() ? explicit.trim().toLowerCase() : currentAgent === "desconocido" ? "claude" : currentAgent);
 
   server.tool(
     "pilot",
@@ -89,7 +117,7 @@ export function createServer(engine: IContextEngine, projectPath: string): McpSe
     pilotSchema.shape,
     async ({ task, files, budget, path }) => {
       const targetPath = path ?? projectPath;
-      const result = await handlePilot({ task, files, budget, path }, engine, targetPath);
+      const result = await handlePilot({ task, files, budget, path }, engine, targetPath, agentFor());
       recordTelemetry(engine, targetPath, "pilot", result, files);
       return { content: [{ type: "text", text: result }] };
     }
@@ -200,12 +228,77 @@ export function createServer(engine: IContextEngine, projectPath: string): McpSe
 
   server.tool(
     "handoff",
-    "Cross-session handoff: get or set the current task summary, active files, and next steps across agents (Antigravity, Claude Code, etc.).",
+    "Cross-session handoff: get or set the current task summary, active files, and next steps across agents (Antigravity, Claude Code, etc.). " +
+      "Use action 'nota' to append a short note (a subagent's result, a finding) without overwriting the summary.",
     handoffSchema.shape,
-    async ({ action, summary, activeFiles, nextSteps, agent, path }) => {
+    async ({ action, summary, activeFiles, nextSteps, agent, path, note }) => {
       const targetPath = path ?? projectPath;
-      const result = await handleHandoff({ action, summary, activeFiles, nextSteps, agent, path }, engine, targetPath);
+      const result = await handleHandoff({ action, summary, activeFiles, nextSteps, agent: agent ?? agentFor(), path, note }, engine, targetPath);
       recordTelemetry(engine, targetPath, "handoff", result, activeFiles);
+      return { content: [{ type: "text", text: result }] };
+    }
+  );
+
+  server.tool(
+    "brief",
+    "Before handing work to a subagent (invoke_subagent, Agent/Task): returns a short brief to put at the start of its " +
+      "assignment — the right project path, the feature map that applies, likely files, project lessons that match and hard rules.",
+    briefSchema.shape,
+    async ({ task, subagent, agent, path }) => {
+      const targetPath = path ?? projectPath;
+      const result = handleBrief({ task, subagent, agent, path }, engine, targetPath, agentFor(agent));
+      recordTelemetry(engine, targetPath, "brief", result);
+      return { content: [{ type: "text", text: result }] };
+    }
+  );
+
+  server.tool(
+    "reglas",
+    "The shared rules (same for Claude Code and Antigravity): who to delegate each kind of work to, what is forbidden or needs " +
+      "confirmation, protected files, rules for subagents, and this project's servers and databases. Read it once per conversation.",
+    reglasSchema.shape,
+    async ({ agent, path }) => {
+      const targetPath = path ?? projectPath;
+      const result = handleReglas({ agent, path }, targetPath, agentFor(agent));
+      recordTelemetry(engine, targetPath, "reglas", result);
+      return { content: [{ type: "text", text: result }] };
+    }
+  );
+
+  server.tool(
+    "check_action",
+    "Before a delicate action without hooks (editing config or credentials, a shell command with SQL, copying entorno.php, " +
+      "opening the browser): says whether the shared rules forbid it, require asking the user, or allow it.",
+    checkActionSchema.shape,
+    async ({ type, file, command, agent }) => {
+      const result = handleCheckAction({ type, file, command, agent }, agentFor(agent));
+      recordTelemetry(engine, projectPath, "check_action", result);
+      return { content: [{ type: "text", text: result }] };
+    }
+  );
+
+  server.tool(
+    "estado",
+    "Before closing a task: what is pending in this conversation — syntax errors, files missing from the feature map, " +
+      "files not deployed, handoff not saved, files that usually change together. Pass the files you edited and deployed.",
+    estadoSchema.shape,
+    async ({ edited, deployed, path }) => {
+      const targetPath = path ?? projectPath;
+      const result = await handleEstado({ edited, deployed, path }, engine, targetPath);
+      recordTelemetry(engine, targetPath, "estado", result, edited);
+      return { content: [{ type: "text", text: result }] };
+    }
+  );
+
+  server.tool(
+    "conocimiento",
+    "Knowledge across projects: which projects use a database table (db.table), lessons and feature maps from other " +
+      "projects that apply to a task, and this project's servers and databases from the projects index.",
+    conocimientoSchema.shape,
+    async ({ table, task, path }) => {
+      const targetPath = path ?? projectPath;
+      const result = handleConocimiento({ table, task, path }, engine, targetPath);
+      recordTelemetry(engine, targetPath, "conocimiento", result);
       return { content: [{ type: "text", text: result }] };
     }
   );

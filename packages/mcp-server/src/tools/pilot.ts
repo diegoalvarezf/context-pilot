@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { formatHandoffHeader, isRecentHandoff, type IContextEngine } from "context-pilot-engine";
+import { aplicarAlias, cruceEntreProyectos, formatHandoffHeader, isRecentHandoff, leerProyectos, cargarReglas, lineaRuta, type IContextEngine } from "context-pilot-engine";
+import { existsSync } from "node:fs";
 
 export const pilotSchema = z.object({
   task: z.string().min(1).describe("What you are about to do, in plain words (the user's request works)"),
@@ -10,7 +11,25 @@ export const pilotSchema = z.object({
 
 export type PilotInput = z.infer<typeof pilotSchema>;
 
-export async function handlePilot(input: PilotInput, engine: IContextEngine, projectPath: string): Promise<string> {
+/** La línea de ruta (tipo, mapa y a quién delegar) y, si casa fuerte, una lección o mapa de otro proyecto. */
+export function guidance(task: string, projectPath: string, agent: string): string {
+  const out: string[] = [];
+  const root = aplicarAlias(projectPath);
+  const r = lineaRuta(task, { root, agente: agent });
+  if (r) out.push(r.texto);
+  try {
+    const raices = [...new Set(leerProyectos(cargarReglas().proyectos_md).map((x) => x.ruta).filter((x) => existsSync(x)))];
+    const c = cruceEntreProyectos(task, root, raices);
+    if (c.leccion) out.push(`De ${c.leccion.proyecto}: ${c.leccion.titulo} — ${c.leccion.regla}`);
+    if (c.mapa) out.push(`Mapa de ${c.mapa.proyecto}: ${c.mapa.raiz}\\docs\\feature_map\\${c.mapa.fila.fichero}`);
+  } catch {
+    // sin índice de proyectos no hay cruce
+  }
+  return out.join("\n");
+}
+
+export async function handlePilot(input: PilotInput, engine: IContextEngine, projectPath: string, agent = "claude"): Promise<string> {
+  projectPath = aplicarAlias(projectPath);
   await engine.ensureFresh({ projectPath });
   const r = engine.pilot({ projectPath, task: input.task, files: input.files, budget: input.budget ?? 1500 });
 
@@ -19,6 +38,8 @@ export async function handlePilot(input: PilotInput, engine: IContextEngine, pro
   if (handoff && isRecentHandoff(handoff)) {
     header = `${formatHandoffHeader(handoff)}\n\n`;
   }
+  const route = guidance(input.task, projectPath, agent);
+  if (route) header += `${route}\n\n`;
 
   if (r.files.length === 0) {
     const emptyMsg = "context-pilot: nothing in the index matches this task. Explore as usual.";
