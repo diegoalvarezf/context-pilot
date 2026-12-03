@@ -69,6 +69,7 @@ import { readWorkingChanges } from "./history/diff.js";
 const DEFAULT_COCHANGE_LIMIT = 10;
 const DEFAULT_FRESH_MS = 5 * 60_000;
 const DEFAULT_FIND_LIMIT = 30;
+const HANDOFF_GIT_STATUS_MAX_LINES = 20;
 // Seed files from the text search that get expanded with impact()
 const PILOT_SEEDS = 5;
 
@@ -412,7 +413,8 @@ export class ContextEngine implements IContextEngine {
 
 
   recordUsage(params: RecordUsageParams): void {
-    recordMcpUsage(this.db, params);
+    // One key per folder, whatever the caller's spelling (C:/c:, \ or /), so stats group per project.
+    recordMcpUsage(this.db, { ...params, projectPath: pathKey(params.projectPath) });
   }
 
   getUsageStats(params?: { projectPath?: string }): UsageStats {
@@ -465,7 +467,11 @@ export class ContextEngine implements IContextEngine {
         }
         const r = await runGit(params.projectPath, args);
         if (r.code === 0 && r.stdout.trim().length > 0) {
-          gitStatus = r.stdout.trim();
+          // A stale or huge working tree (thousands of deletions) would flood the handoff: cap it.
+          const lines = r.stdout.trim().split("\n");
+          gitStatus = lines.length > HANDOFF_GIT_STATUS_MAX_LINES
+            ? [...lines.slice(0, HANDOFF_GIT_STATUS_MAX_LINES), `... (+${lines.length - HANDOFF_GIT_STATUS_MAX_LINES} more, ${lines.length} total)`].join("\n")
+            : lines.join("\n");
         }
       }
     } catch {
