@@ -186,6 +186,10 @@ export function extraPrompt(raw: string, root: string | null, agente: string, es
       out.contexto.push(r.texto);
       out.motivos.push(`ruta:${r.tipo ?? "-"}:${r.mapa ?? "-"}`);
     }
+  }
+  // Los runbooks no dependen de que el prompt sea una tarea de código: una incidencia suele
+  // contarse en una frase corta ("le sale AADSTS50105") que el filtro de tareas descarta.
+  if (e.prompt) {
     for (const rb of lineasRunbook(userWords(e.prompt), root ?? undefined)) {
       out.contexto.push(rb.texto);
       out.motivos.push(`runbook:${rb.ruta}`);
