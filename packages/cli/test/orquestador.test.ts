@@ -55,10 +55,10 @@ describe("on pre / subagent-start: brief de subagente", () => {
     const start = on("subagent-start", { session_id: session, cwd: root, agent_id: "a1", agent_type: "desarrollo" });
     const ctx = start.json?.hookSpecificOutput?.additionalContext as string;
     expect(start.json?.hookSpecificOutput?.hookEventName).toBe("SubagentStart");
-    expect(ctx).toMatch(/BRIEF de context-pilot/);
+    expect(ctx).toMatch(/context-pilot BRIEF/);
     expect(ctx).toContain(root);
     expect(ctx).toMatch(/Revisar el guardado de la recomendación/);
-    expect(ctx).toMatch(/SQL de escritura/);
+    expect(ctx).toMatch(/SQL that writes/);
   });
 });
 
@@ -90,14 +90,14 @@ describe("on post: sintaxis y comentarios (como sintaxis.js y comentarios.js)", 
       env: { ...process.env, CONTEXT_PILOT_HOME: home },
     });
     expect(r.status).toBe(2);
-    expect(r.stderr).toMatch(/ERROR DE SINTAXIS en .*roto\.js/);
+    expect(r.stderr).toMatch(/SYNTAX ERROR in .*roto\.js/);
   });
   it("comentario nuevo que narra historia → aviso, sin bloquear", () => {
     const f = join(root, "modules", "bien.js");
     writeFileSync(f, "// a petición de negocio\nconst a = 1;\n");
     const r = on("post", { session_id: `x${++n}-${run}`, cwd: root, tool_name: "Edit", tool_input: { file_path: f, old_string: "const a = 0;", new_string: "// a petición de negocio\nconst a = 1;" }, tool_response: {} });
     expect(r.status).toBe(0);
-    expect(r.json?.hookSpecificOutput?.additionalContext).toMatch(/narran historia/);
+    expect(r.json?.hookSpecificOutput?.additionalContext).toMatch(/narrate history/);
   });
 });
 
@@ -107,7 +107,7 @@ describe("on post / post-fallo / stop: médico", () => {
     const fallo = () => on("post-fallo", { session_id: session, cwd: root, hook_event_name: "PostToolUseFailure", tool_name: "Bash", tool_input: { command: "php -l roto.php" }, error: "Exit code 255" });
     expect(fallo().stdout).toBe("");
     expect(fallo().stdout).toBe("");
-    expect(fallo().json?.hookSpecificOutput?.additionalContext).toMatch(/3 veces seguidas/);
+    expect(fallo().json?.hookSpecificOutput?.additionalContext).toMatch(/3 times in a row/);
     expect(fallo().stdout).toBe("");
   });
   it("al cerrar recuerda lo editado sin desplegar", () => {
@@ -115,7 +115,7 @@ describe("on post / post-fallo / stop: médico", () => {
     on("post", { session_id: session, cwd: root, tool_name: "Edit", tool_input: { file_path: join(root, "modules", "a.php") }, tool_response: {} });
     const stop = on("stop", { session_id: session, cwd: root, stop_hook_active: false });
     expect(stop.json?.decision).toBe("block");
-    expect(stop.json?.reason).toMatch(/Editado sin desplegar: .*modules\/a\.php/);
+    expect(stop.json?.reason).toMatch(/Edited but not deployed: .*modules\/a\.php/);
     // Segunda vez: ya dicho
     expect(on("stop", { session_id: session, cwd: root, stop_hook_active: false }).stdout).toBe("");
   });
