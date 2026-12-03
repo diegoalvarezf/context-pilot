@@ -82,10 +82,14 @@ export function revisarSesion(tokens: number, estado: EstadoMedico, reglas: Regl
       contexto: "",
     };
   }
+  // El aviso es una recomendación: se dice una vez al pasar cada umbral, no en cada mensaje; seguir lo decide el usuario
+  const clave = tokens >= m.sesion_bloqueo ? "sesion:limite" : "sesion:aviso";
+  if (estado.dichos.includes(clave)) return null;
+  estado.dichos.push(clave);
   return {
     bloquear: false,
     mensaje: `Sesión larga: ${k} tokens de contexto. ${consejo}`,
-    contexto: `La sesión lleva ${k} tokens de contexto. Al terminar la tarea en curso, guarda el handoff (context-pilot, action set) y recomienda al usuario en una línea abrir una sesión nueva para lo siguiente o usar /compact.`,
+    contexto: `La sesión lleva ${k} tokens de contexto. Al terminar la tarea en curso, guarda el handoff (context-pilot, action set) y menciona una vez al usuario que puede abrir una sesión nueva o usar /compact; si decide seguir, no lo repitas.`,
   };
 }
 
