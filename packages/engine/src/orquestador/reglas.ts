@@ -51,6 +51,14 @@ export interface ReglasMedico {
   mapa_pendiente: Nivel;
   /** Proyecto sin feature map al abrir sesión: se encarga crearlo (`apagado` para no hacerlo) */
   mapa_ausente?: Nivel;
+  /** Proyecto sin CLAUDE.md / AGENTS.md: se propone crearlo */
+  claude_md_ausente?: Nivel;
+  /** Sin tasks/lessons.md: se crea con la primera corrección */
+  lecciones_ausentes?: Nivel;
+  /** Sin ~/.context-pilot/reglas.json: se propone configurarlo, una vez */
+  reglas_ausentes?: Nivel;
+  /** Carpeta con código sin git ni índice: se propone indexarla */
+  indice_ausente?: Nivel;
   handoff_sin_guardar: Nivel;
   sesion_larga: Nivel;
 }

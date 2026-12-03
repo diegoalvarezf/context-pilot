@@ -276,17 +276,27 @@ describe("inicio de sesión", () => {
     expect(contextoInicial(root)).toBeNull();
   });
 
-  it("sin mapa, en un proyecto con código, encarga crearlo y apuntar lecciones", () => {
-    const root = tmp("cp-ini-");
-    mkdirSync(join(root, "src"));
-    for (let n = 0; n < 20; n++) writeFileSync(join(root, "src", `f${n}.ts`), "");
-    mkdirSync(join(root, "node_modules"));
-    const i = contextoInicial(root)!;
-    expect(i.crearMapa).toBe(true);
-    expect(i.texto).toContain("skill feature-map");
-    expect(i.texto).toContain("tasks/lessons.md");
-    const apagado = mezclar(REGLAS_POR_DEFECTO, { medico: { ...REGLAS_POR_DEFECTO.medico, mapa_ausente: "apagado" } });
-    expect(contextoInicial(root, apagado)).toBeNull();
+  it("en un proyecto con código, lista lo que falta: el mapa se hace, lo demás con OK; las reglas se ofrecen una vez", () => {
+    const previo = process.env.CONTEXT_PILOT_HOME;
+    process.env.CONTEXT_PILOT_HOME = tmp("cp-home-");
+    try {
+      const root = tmp("cp-ini-");
+      mkdirSync(join(root, "src"));
+      for (let n = 0; n < 20; n++) writeFileSync(join(root, "src", `f${n}.ts`), "");
+      const i = contextoInicial(root, REGLAS_POR_DEFECTO)!;
+      expect(i.pendientes).toEqual(["mapa_ausente", "claude_md_ausente", "lecciones_ausentes", "reglas_ausentes"]);
+      expect(i.texto).toContain("[mapa_ausente, lo haces tú, avisando]");
+      expect(i.texto).toContain("[claude_md_ausente, solo con su OK]");
+      // Las reglas propias no se vuelven a ofrecer
+      expect(contextoInicial(root, REGLAS_POR_DEFECTO)!.pendientes).not.toContain("reglas_ausentes");
+      // Con CLAUDE.md y el mapa apagado, solo quedan las lecciones
+      writeFileSync(join(root, "CLAUDE.md"), "# x");
+      const apagado = mezclar(REGLAS_POR_DEFECTO, { medico: { ...REGLAS_POR_DEFECTO.medico, mapa_ausente: "apagado" } });
+      expect(contextoInicial(root, apagado)!.pendientes).toEqual(["lecciones_ausentes"]);
+    } finally {
+      if (previo === undefined) delete process.env.CONTEXT_PILOT_HOME;
+      else process.env.CONTEXT_PILOT_HOME = previo;
+    }
   });
 });
 

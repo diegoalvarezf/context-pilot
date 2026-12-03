@@ -175,7 +175,7 @@ The full setup in one install: the MCP server, every hook of the orchestrator (s
 subagent briefs, doctor), a skill on when to use the tools, a `feature-map` skill, and four agents — `mecanico`
 (Haiku, searches and literal changes), `desarrollo` (Sonnet, bounded changes), `dificil` (Opus, unknown causes,
 design, review) and `impact-reviewer` (Haiku, a cheap second look at a plan or a diff). The route sends each part
-of a task to one of them. A project with no feature map gets one built in its first session. Your own `~/.context-pilot/reglas.json`, if any, still wins.
+of a task to one of them. Whatever a project lacks (feature map, CLAUDE.md, lessons, personal rules) is listed in its first session: the map is built, the rest is done with your OK. Your own `~/.context-pilot/reglas.json`, if any, still wins.
 
 Every hook runs through `npx`; with `npm i -g context-pilot` installed, it starts faster.
 

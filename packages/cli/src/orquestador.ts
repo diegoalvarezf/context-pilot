@@ -3,7 +3,11 @@ import { existsSync, readFileSync } from "fs";
 import { isAbsolute, resolve } from "path";
 import {
   aplicarAlias,
+  cargarReglas,
   componerBrief,
+  contarCodigo,
+  MIN_FICHEROS_MAPA,
+  textoPendientes,
   contextoInicial,
   ContextEngine,
   esRutaVieja,
@@ -59,10 +63,22 @@ export function raizDe(desde: string | null): string | null {
 /** Inicio de sesión: índice del feature map y lecciones del proyecto. */
 function sesionInicio(e: Entrada, agente: string): Decision {
   const root = raizDe(e.cwd);
-  if (!root) return { dicho: false, motivo: "sin proyecto" };
+  if (!root) {
+    // Carpeta con código pero sin git ni índice: sin indexar no hay mapa de código ni nada de lo demás
+    const reglas = cargarReglas();
+    if (!e.cwd || reglas.medico.indice_ausente === "apagado" || contarCodigo(e.cwd) < MIN_FICHEROS_MAPA) return { dicho: false, motivo: "sin proyecto" };
+    const texto = textoPendientes([
+      {
+        clave: "indice_ausente",
+        modo: "proponer",
+        texto: "Índice de código: esta carpeta no es un repositorio git ni está indexada, así que context-pilot no puede guiar. Propón indexarla con la herramienta index_project (path = esta carpeta).",
+      },
+    ]);
+    return { stdout: contexto(agente, "session-start", texto), dicho: true, motivo: "inicio:pendiente:indice_ausente", proyecto: e.cwd };
+  }
   const i = contextoInicial(root);
   if (!i) return { dicho: false, motivo: "sin mapa ni lecciones", proyecto: root };
-  return { stdout: contexto(agente, "session-start", i.texto), dicho: true, motivo: i.crearMapa ? "inicio:crear_mapa" : "inicio", ficheros: i.ficheros, proyecto: root };
+  return { stdout: contexto(agente, "session-start", i.texto), dicho: true, motivo: i.pendientes ? `inicio:pendiente:${i.pendientes.join(",")}` : "inicio", ficheros: i.ficheros, proyecto: root };
 }
 
 /** Inicio de subagente: el brief con el encargo que le dio el principal. */

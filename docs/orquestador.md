@@ -30,7 +30,7 @@ Every hook call that speaks, fails or matches a rule leaves a line in `~/.contex
 
 | Need | Claude Code hook | MCP tool (Antigravity, subagents, manual) |
 |---|---|---|
-| Feature map index and project lessons at session start (only the rule of each lesson when the file is too long). A project with code and no map gets the task of creating one with the `feature-map` skill (`medico.mapa_ausente: "apagado"` turns it off) | `on session-start` | `pilot`, `brief` |
+| Feature map index and project lessons at session start (only the rule of each lesson when the file is too long). Whatever the project lacks comes in one "pending setup" block: the feature map is built (announced), a CLAUDE.md, an index for a folder without git and personal rules (offered once per machine) only with the user's OK, lessons on the first correction. Each item is turned off with `medico.<key>: "apagado"` (`mapa_ausente`, `claude_md_ausente`, `lecciones_ausentes`, `reglas_ausentes`, `indice_ausente`) | `on session-start` | `pilot`, `brief` |
 | State between sessions and agents | `on prompt` (handoff header) | `handoff` get / set / `nota` |
 | Route for the task: type, feature map, which agent gets each part | `on prompt` (a `Ruta:` line) | `pilot` |
 | Brief for a subagent: right project path, map, matching lessons, hard rules | `on pre` (Agent/Task keeps the assignment) → `on subagent-start` (`additionalContext`) | `brief` |
