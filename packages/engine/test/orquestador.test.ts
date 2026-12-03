@@ -94,6 +94,10 @@ describe("guía", () => {
     expect(clasificar("al configurar la oferta sale un error de importe")?.tipo).toBe("incidencia");
     expect(clasificar("dónde está la función que calcula el ARPU")?.tipo).toBe("busqueda");
     expect(clasificar("vale, gracias")).toBe(null);
+    // Una herramienta nueva entera: se propone un workflow (lo arranca el usuario)
+    const g = lineaRuta("crea una herramienta nueva con su endpoint, js y tabla", { agente: "claude", reglas: REGLAS_POR_DEFECTO });
+    expect(g?.tipo).toBe("grande");
+    expect(g?.texto).toMatch(/workflow \(propónselo al usuario/);
   });
   it("elige el mapa solo cuando no hay duda", () => {
     const filas = filasMapa(root);

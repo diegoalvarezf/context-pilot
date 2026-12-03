@@ -96,6 +96,12 @@ export const REGLAS_POR_DEFECTO: Reglas = {
       ruta: ["caro:diseño o revisión"],
     },
     {
+      // Tareas que cruzan muchos ficheros o proyectos: fases con varios agentes y verificación (lo arranca el usuario)
+      tipo: "grande",
+      si: ["herramienta nueva", "nueva herramienta", "todas las herramientas", "todos los modulos", "varios modulos", "todo el proyecto", "todos los proyectos", "varios proyectos", "reescribe", "rehacer entera", "migrar todo", "migra todo", "refactor completo", "workflow"],
+      ruta: ["caro:plan por fases", "workflow:reparto y verificación"],
+    },
+    {
       tipo: "cambio",
       si: ["anade", "añade", "agrega", "cambia", "quita", "elimina", "modifica", "implementa", "crea", "pon ", "mueve", "renombra", "actualiza"],
       ruta: ["medio:cambio acotado (o directo si es pequeño)"],
@@ -263,6 +269,10 @@ export function pasoParaAgente(paso: string, agente: string, reglas: Reglas = ca
   const [nivel, ...resto] = paso.split(":");
   const que = resto.join(":").trim();
   const quien =
-    nivel === "barato" ? perfil.barato : nivel === "medio" ? perfil.medio : nivel === "caro" ? perfil.caro : nivel === "directo" ? "directo" : nivel;
+    nivel === "barato" ? perfil.barato : nivel === "medio" ? perfil.medio : nivel === "caro" ? perfil.caro : nivel === "directo"
+            ? "directo"
+            : nivel === "workflow"
+              ? "workflow (propónselo al usuario: lo arranca él pidiendo «usa un workflow»)"
+              : nivel;
   return que ? `${que} → ${quien}` : quien;
 }
