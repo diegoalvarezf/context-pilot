@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "fs";
 import { dirname, extname, join } from "path";
 import { leerLecciones } from "./lecciones.js";
-import { cargarReglas, ficheroReglas, type Nivel, type Reglas } from "./reglas.js";
+import { cargarReglas, ficheroReglas, tx, type Nivel, type Reglas } from "./reglas.js";
 
 // Contexto al abrir sesión: el índice del feature map y las lecciones del proyecto, para que el agente los tenga
 // antes de buscar a ciegas. Lo que le falte al proyecto para funcionar así (mapa, CLAUDE.md, lecciones, reglas
@@ -27,39 +27,57 @@ export interface Pendiente {
   texto: string;
 }
 
-const PENDIENTE_MAPA: Pendiente = {
+const pendienteMapa = (r: Reglas): Pendiente => ({
   clave: "mapa_ausente",
   modo: "hacer",
-  texto:
+  texto: tx(
     "Feature map (docs/feature_map/): créalo en esta sesión con la skill feature-map, antes de la primera tarea o junto a ella. " +
-    "4-8 funcionalidades de usuario, cada fichero y función comprobado con grep; si tienes subagentes, reparte la localización en el barato. " +
-    "Desde la próxima sesión se carga solo y guía cada tarea.",
-};
+      "4-8 funcionalidades de usuario, cada fichero y función comprobado con grep; si tienes subagentes, reparte la localización en el barato. " +
+      "Desde la próxima sesión se carga solo y guía cada tarea.",
+    "Feature map (docs/feature_map/): create it in this session with the feature-map skill, before the first task or alongside it. " +
+      "4-8 user-facing features, every file and function checked with grep; if you have subagents, hand the locating to the cheap one. " +
+      "From the next session it loads by itself and guides every task.",
+    r
+  ),
+});
 
-const PENDIENTE_CLAUDE_MD: Pendiente = {
+const pendienteClaudeMd = (r: Reglas): Pendiente => ({
   clave: "claude_md_ausente",
   modo: "proponer",
-  texto:
+  texto: tx(
     "CLAUDE.md: el proyecto no tiene instrucciones para agentes. Propón crearlo (/init o a mano): stack, cómo se prueba y se despliega, " +
-    "convenciones y ficheros que no se tocan.",
-};
+      "convenciones y ficheros que no se tocan.",
+    "CLAUDE.md: the project has no instructions for agents. Propose creating it (/init or by hand): stack, how it is tested and deployed, " +
+      "conventions and files that must not be touched.",
+    r
+  ),
+});
 
-const PENDIENTE_LECCIONES: Pendiente = {
+const pendienteLecciones = (r: Reglas): Pendiente => ({
   clave: "lecciones_ausentes",
   modo: "al_corregir",
-  texto:
+  texto: tx(
     "Lecciones (tasks/lessons.md): cuando el usuario te corrija, créalo y apunta la lección: un bloque «## título (fecha)» con una línea «- Regla: …». " +
-    "Se carga en cada sesión y viaja a los subagentes.",
-};
+      "Se carga en cada sesión y viaja a los subagentes.",
+    "Lessons (tasks/lessons.md): when the user corrects you, create it and record the lesson: a \"## title (date)\" block with a \"- Regla: …\" line. " +
+      "It is loaded in every session and travels to subagents.",
+    r
+  ),
+});
 
-const PENDIENTE_REGLAS: Pendiente = {
+const pendienteReglas = (r: Reglas): Pendiente => ({
   clave: "reglas_ausentes",
   modo: "proponer",
-  texto:
+  texto: tx(
     "Reglas propias (~/.context-pilot/reglas.json): ahora rigen las genéricas. Propón configurarlas con el usuario: ficheros protegidos, bases de datos " +
-    "cuyas tablas se cruzan entre proyectos, carpetas movidas (alias) y qué subagente hace cada tipo de trabajo. " +
-    "Ejemplo: docs/reglas.ejemplo.json del repo de context-pilot. Esto se propone una sola vez.",
-};
+      "cuyas tablas se cruzan entre proyectos, carpetas movidas (alias) y qué subagente hace cada tipo de trabajo. " +
+      "Ejemplo: docs/reglas.ejemplo.json del repo de context-pilot. Esto se propone una sola vez.",
+    "Own rules (~/.context-pilot/reglas.json): the generic ones apply for now. Propose configuring them with the user: protected files, databases " +
+      "whose tables are shared across projects, moved folders (aliases) and which subagent does each kind of work. " +
+      "Example: docs/reglas.ejemplo.json in the context-pilot repo. This is proposed only once.",
+    r
+  ),
+});
 
 const CODIGO = /^\.(php|js|mjs|cjs|ts|tsx|jsx|py|rb|go|rs|java|kt|cs|c|cc|cpp|h|hpp|swift|scala|vue|svelte|sql|html?)$/i;
 const IGNORAR = new Set(["node_modules", "vendor", "dist", "build", "out", "target", ".git", ".next", "coverage", "__pycache__", ".venv", "venv"]);
@@ -121,19 +139,30 @@ const tieneInstrucciones = (root: string): boolean => ["CLAUDE.md", "AGENTS.md",
 export function pendientesDe(root: string, reglas: Reglas = cargarReglas()): Pendiente[] {
   if (contarCodigo(root) < MIN_FICHEROS_MAPA) return [];
   const out: Pendiente[] = [];
-  if (!existsSync(join(root, "docs", "feature_map", "README.md")) && activo(reglas, "mapa_ausente")) out.push(PENDIENTE_MAPA);
-  if (!tieneInstrucciones(root) && activo(reglas, "claude_md_ausente")) out.push(PENDIENTE_CLAUDE_MD);
-  if (!existsSync(join(root, "tasks", "lessons.md")) && activo(reglas, "lecciones_ausentes")) out.push(PENDIENTE_LECCIONES);
-  if (!existsSync(ficheroReglas()) && activo(reglas, "reglas_ausentes") && !yaOfrecido("reglas_ausentes")) out.push(PENDIENTE_REGLAS);
+  if (!existsSync(join(root, "docs", "feature_map", "README.md")) && activo(reglas, "mapa_ausente")) out.push(pendienteMapa(reglas));
+  if (!tieneInstrucciones(root) && activo(reglas, "claude_md_ausente")) out.push(pendienteClaudeMd(reglas));
+  if (!existsSync(join(root, "tasks", "lessons.md")) && activo(reglas, "lecciones_ausentes")) out.push(pendienteLecciones(reglas));
+  if (!existsSync(ficheroReglas()) && activo(reglas, "reglas_ausentes") && !yaOfrecido("reglas_ausentes")) out.push(pendienteReglas(reglas));
   return out;
 }
 
-export function textoPendientes(pendientes: Pendiente[]): string {
-  const etiqueta = { hacer: "lo haces tú, avisando", proponer: "solo con su OK", al_corregir: "cuando toque" };
+export function textoPendientes(pendientes: Pendiente[], reglas: Reglas = cargarReglas()): string {
+  const etiqueta = {
+    hacer: tx("lo haces tú, avisando", "you do it, telling the user", reglas),
+    proponer: tx("solo con su OK", "only with their OK", reglas),
+    al_corregir: tx("cuando toque", "when it applies", reglas),
+  };
   return (
-    "CONFIGURACIÓN PENDIENTE (context-pilot). Al empezar, dile al usuario en una lista corta qué falta y qué vas a hacer; " +
-    "lo marcado «solo con su OK» no lo hagas hasta que lo acepte. Si rechaza algo para siempre, pon \"medico\": { \"<clave>\": \"apagado\" } " +
-    "en ~/.context-pilot/reglas.json (con su OK) y no se volverá a proponer.\n\n" +
+    tx(
+      "CONFIGURACIÓN PENDIENTE (context-pilot). Al empezar, dile al usuario en una lista corta qué falta y qué vas a hacer; " +
+        "lo marcado «solo con su OK» no lo hagas hasta que lo acepte. Si rechaza algo para siempre, pon \"medico\": { \"<clave>\": \"apagado\" } " +
+        "en ~/.context-pilot/reglas.json (con su OK) y no se volverá a proponer.",
+      "PENDING SETUP (context-pilot). At the start, tell the user in a short list what is missing and what you are going to do; " +
+        "do not do anything marked \"only with their OK\" until they accept it. If they refuse something for good, set \"medico\": { \"<key>\": \"apagado\" } " +
+        "in ~/.context-pilot/reglas.json (with their OK) and it will not be proposed again.",
+      reglas
+    ) +
+    "\n\n" +
     pendientes.map((p) => `- [${p.clave}, ${etiqueta[p.modo]}] ${p.texto}`).join("\n")
   );
 }
@@ -144,7 +173,7 @@ export function contextoInicial(root: string, reglas: Reglas = cargarReglas()): 
 
   const pendientes = pendientesDe(root, reglas);
   if (pendientes.length) {
-    partes.push(textoPendientes(pendientes));
+    partes.push(textoPendientes(pendientes, reglas));
     for (const p of pendientes) if (p.clave === "reglas_ausentes") apuntarOfrecido(p.clave);
   }
 
@@ -158,7 +187,12 @@ export function contextoInicial(root: string, reglas: Reglas = cargarReglas()): 
     : "";
   if (tabla) {
     partes.push(
-      "FEATURE MAP del proyecto (docs/feature_map/). Antes de buscar dónde está una funcionalidad, localízala en esta tabla y lee SOLO su mapa. Si tocas o mueves una funcionalidad, actualiza su mapa.\n\n" +
+      tx(
+        "FEATURE MAP del proyecto (docs/feature_map/). Antes de buscar dónde está una funcionalidad, localízala en esta tabla y lee SOLO su mapa. Si tocas o mueves una funcionalidad, actualiza su mapa.",
+        "Project FEATURE MAP (docs/feature_map/). Before searching for where a feature lives, find it in this table and read ONLY its map. If you touch or move a feature, update its map.",
+        reglas
+      ) +
+        "\n\n" +
         tabla
     );
     ficheros.push(readme);
@@ -167,11 +201,25 @@ export function contextoInicial(root: string, reglas: Reglas = cargarReglas()): 
   const lessons = join(root, "tasks", "lessons.md");
   const texto = existsSync(lessons) ? readFileSync(lessons, "utf8").trim() : "";
   if (texto) {
-    const cabecera = "LECCIONES DEL PROYECTO (tasks/lessons.md), de obligado cumplimiento:\n\n";
+    const cabecera = tx("LECCIONES DEL PROYECTO (tasks/lessons.md), de obligado cumplimiento:", "PROJECT LESSONS (tasks/lessons.md), mandatory:", reglas) + "\n\n";
     const libre = MAX_INICIO - partes.reduce((n, p) => n + p.length + 2, 0) - cabecera.length;
     if (texto.length <= libre) partes.push(cabecera + texto);
-    else partes.push(cabecera + soloReglas(root, libre));
+    else partes.push(cabecera + soloReglas(root, libre, reglas));
     ficheros.push(lessons);
+  }
+
+  for (const rel of reglas.inicio ?? []) {
+    const f = join(root, rel);
+    const extra = existsSync(f) ? readFileSync(f, "utf8").trim() : "";
+    if (!extra) continue;
+    const cabecera = tx(`REGLAS DEL PROYECTO (${rel}), de obligado cumplimiento:`, `PROJECT RULES (${rel}), mandatory:`, reglas) + "\n\n";
+    const libre = MAX_INICIO - partes.reduce((n, p) => n + p.length + 2, 0) - cabecera.length;
+    partes.push(
+      extra.length <= libre
+        ? cabecera + extra
+        : tx(`LECTURA OBLIGATORIA: ${rel} no cabe aquí. Léelo entero antes de empezar.`, `MANDATORY READING: ${rel} does not fit here. Read it in full before starting.`, reglas)
+    );
+    ficheros.push(f);
   }
 
   if (!partes.length) return null;
@@ -179,19 +227,25 @@ export function contextoInicial(root: string, reglas: Reglas = cargarReglas()): 
 }
 
 /** Cuando el fichero no cabe: la regla de cada lección, y el fichero para el detalle. */
-function soloReglas(root: string, libre: number): string {
-  const pie = "\n\nSolo van las reglas; el contexto de cada una está en tasks/lessons.md.";
-  const reglas = leerLecciones(root).map((l) => `- ${l.titulo}: ${l.regla.replace(/\s+/g, " ")}`);
+function soloReglas(root: string, libre: number, reglas: Reglas): string {
+  const pie = tx("\n\nSolo van las reglas; el contexto de cada una está en tasks/lessons.md.", "\n\nOnly the rules are included; the context for each one is in tasks/lessons.md.", reglas);
+  const lista = leerLecciones(root).map((l) => `- ${l.titulo}: ${l.regla.replace(/\s+/g, " ")}`);
   const caben: string[] = [];
   let largo = 0;
-  for (const r of reglas) {
+  for (const r of lista) {
     if (largo + r.length + 1 > libre - pie.length - 120) break;
     caben.push(r);
     largo += r.length + 1;
   }
-  const faltan = reglas.length - caben.length;
+  const faltan = lista.length - caben.length;
   return (
     caben.join("\n") +
-    (faltan ? `\n\nLECTURA OBLIGATORIA: faltan ${faltan} lecciones que no caben; lee tasks/lessons.md antes de empezar.` : pie)
+    (faltan
+      ? tx(
+          `\n\nLECTURA OBLIGATORIA: faltan ${faltan} lecciones que no caben; lee tasks/lessons.md antes de empezar.`,
+          `\n\nMANDATORY READING: ${faltan} lessons do not fit; read tasks/lessons.md before starting.`,
+          reglas
+        )
+      : pie)
   );
 }

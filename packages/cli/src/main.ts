@@ -12,6 +12,7 @@ import { setupCommand } from "./commands/setup.js";
 import { CLI_VERSION } from "./version.js";
 import { traceCommand } from "./commands/trace.js";
 import { informeCommand } from "./commands/informe.js";
+import { restoreCommand } from "./commands/restore.js";
 import { doctorCommand } from "./commands/doctor.js";
 import { backtestCommand } from "./commands/backtest.js";
 import { pilotCommand } from "./commands/pilot.js";
@@ -48,6 +49,7 @@ program.addCommand(benchCommand);
 program.addCommand(onCommand);
 program.addCommand(traceCommand);
 program.addCommand(informeCommand);
+program.addCommand(restoreCommand);
 program.addCommand(doctorCommand);
 program.addCommand(handoffCommand);
 

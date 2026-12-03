@@ -3,7 +3,7 @@ import { createHash } from "crypto";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, statSync, unlinkSync, writeFileSync } from "fs";
 import { homedir } from "os";
 import { basename, dirname, extname, join, posix, relative, resolve, sep } from "path";
-import { aplicarAlias, cargarReglas, type Nivel, type Reglas, type TipoAccion } from "./reglas.js";
+import { aplicarAlias, cargarReglas, tx, type Nivel, type Reglas, type TipoAccion } from "./reglas.js";
 
 // Policía: lo que no se hace, verificable y sin abrir el motor (corre en cada llamada a herramienta).
 // Mismo comportamiento que ~/.claude/hooks/reglas.js + bloqueo.js + copia.js + sintaxis.js + comentarios.js.
@@ -80,12 +80,12 @@ export function evaluarAccion(a: Accion, agente = "claude", reglas: Reglas = car
   // Carpetas viejas declaradas en rutas.alias: editar ahí se deniega; en terminal (leer, migrar) solo se traza
   if (fichero && (a.tipo === "editar")) {
     const buena = aplicarAlias(fichero, reglas);
-    if (buena !== fichero) return { decision: "deny", nivel: "deny", regla: "ruta_vieja", motivo: `Ruta antigua (rutas.alias en reglas.json): trabaja en ${buena}.` };
+    if (buena !== fichero) return { decision: "deny", nivel: "deny", regla: "ruta_vieja", motivo: tx(`Ruta antigua (rutas.alias en reglas.json): trabaja en ${buena}.`, `Old path (rutas.alias in reglas.json): work in ${buena}.`, reglas) };
   }
   if (a.tipo === "terminal" && !trazado) {
     const cmd = comando.replace(/\\/g, "/").toLowerCase();
     if (Object.keys(reglas.rutas.alias).some((v) => cmd.includes(v.replace(/\\/g, "/").toLowerCase()))) {
-      trazado = { decision: null, nivel: "silencio_trazado", regla: "ruta_vieja_terminal", motivo: "Comando sobre una ruta antigua (rutas.alias)." };
+      trazado = { decision: null, nivel: "silencio_trazado", regla: "ruta_vieja_terminal", motivo: tx("Comando sobre una ruta antigua (rutas.alias).", "Command on an old path (rutas.alias).", reglas) };
     }
   }
 
@@ -98,7 +98,7 @@ export function evaluarAccion(a: Accion, agente = "claude", reglas: Reglas = car
       rel = relative(raiz, resolve(fichero)).split(sep).join("/");
     }
     if (esProtegido(rel, [...reglas.protegidos_globales, ...extra])) {
-      return { decision: "ask", nivel: "ask", regla: "protegido", motivo: `Fichero protegido (entorno o credenciales): ${rel}. Requiere confirmación humana.` };
+      return { decision: "ask", nivel: "ask", regla: "protegido", motivo: tx(`Fichero protegido (entorno o credenciales): ${rel}. Requiere confirmación humana.`, `Protected file (environment or credentials): ${rel}. Needs human confirmation.`, reglas) };
     }
   }
   return trazado ?? { decision: null, motivo: "" };
@@ -178,7 +178,7 @@ const limpiar = (t: string) =>
     .filter((l) => l.trim() !== "" && !RUIDO.test(l))
     .join("\n");
 
-export function validarSintaxis(fichero: string): { ok: boolean; detalle: string } {
+export function validarSintaxis(fichero: string, reglas: Reglas = cargarReglas()): { ok: boolean; detalle: string } {
   const ext = extname(fichero).toLowerCase();
   if (ext === ".json") {
     try {
@@ -192,7 +192,7 @@ export function validarSintaxis(fichero: string): { ok: boolean; detalle: string
   if (ext === ".php") r = spawnSync("php", ["-l", fichero], { encoding: "utf8" });
   else if ([".js", ".mjs", ".cjs"].includes(ext)) r = spawnSync(process.execPath, ["--check", fichero], { encoding: "utf8" });
   if (!r) return { ok: true, detalle: "" };
-  if (r.error) return { ok: true, detalle: `no se pudo validar: ${r.error.message}` };
+  if (r.error) return { ok: true, detalle: tx(`no se pudo validar: ${r.error.message}`, `could not validate: ${r.error.message}`, reglas) };
   return { ok: r.status === 0, detalle: limpiar(`${r.stdout ?? ""}\n${r.stderr ?? ""}`) };
 }
 
@@ -201,11 +201,19 @@ export function validarSintaxis(fichero: string): { ok: boolean; detalle: string
 const CODIGO = /\.(php|js|mjs|cjs|css|html?)$/i;
 const NARRA: Array<[RegExp, string]> = [
   [/\b\d{1,2}\/\d{1,2}\/\d{2,4}\b|\b20\d\d-\d\d-\d\d\b/, "fecha"],
-  [/\b(pedido|solicitado|petici[oó]n|indicado|decidido)\s+(por|de|del)\b|\ba petici[oó]n\b|\bnos (pidi[oó]|dijo)(?![a-záéíóúñ])|\bseg[uú]n (dijo|pidi[oó])(?![a-záéíóúñ])/i, "quién lo pidió"],
-  [/\bantes\s+(hac[ií]a|era|se|estaba|devolv[ií]a|usaba|llamaba)\b|\banteriormente\b|\bla versi[oó]n anterior\b|\bya no (se|hace|usa)\b/i, "cómo era antes"],
-  [/(^|[^a-záéíóúñ])(se (cambi[oó]|quit[oó]|a[nñ]adi[oó]|borr[oó]|movi[oó]|arregl[oó]|corrigi[oó])|cambiado|modificado|arreglado|corregido|a[nñ]adido|eliminado)(?![a-záéíóúñ])/i, "relato del cambio"],
+  [/\b(pedido|solicitado|petici[oó]n|indicado|decidido)\s+(por|de|del)\b|\ba petici[oó]n\b|\bnos (pidi[oó]|dijo)(?![a-záéíóúñ])|\bseg[uú]n (dijo|pidi[oó])(?![a-záéíóúñ])|\b(requested|asked|suggested|decided|reported)\s+by\b|\b(at|by)\s+(the\s+)?request\s+of\b|\bas\s+(requested|asked)\b|\bper\s+(request|ticket)\b/i, "quién lo pidió"],
+  [/\bantes\s+(hac[ií]a|era|se|estaba|devolv[ií]a|usaba|llamaba)\b|\banteriormente\b|\bla versi[oó]n anterior\b|\bya no (se|hace|usa)\b|\bused\s+to\b|\bpreviously\b|\bformerly\b|\bno\s+longer\b|\bthe\s+(old|previous)\s+(version|behaviou?r)\b|\bbefore\s+this\s+(change|fix)\b|\bwas\s+(originally|previously)\b/i, "cómo era antes"],
+  [/(^|[^a-záéíóúñ])(se (cambi[oó]|quit[oó]|a[nñ]adi[oó]|borr[oó]|movi[oó]|arregl[oó]|corrigi[oó])|cambiado|modificado|arreglado|corregido|a[nñ]adido|eliminado)(?![a-záéíóúñ])|\b(was|were|been)\s+(changed|added|removed|fixed|moved|deleted|renamed|modified|replaced|rewritten)\b|\b(we|i)\s+(changed|added|removed|fixed|moved|deleted|renamed|replaced|rewrote)\b/i, "relato del cambio"],
   [/\b(fix|hotfix|bugfix|parche)\s*[:(]/i, "etiqueta de arreglo"],
 ];
+
+const ETIQUETA_EN: Record<string, string> = {
+  fecha: "date",
+  "quién lo pidió": "who asked",
+  "cómo era antes": "how it was before",
+  "relato del cambio": "change narration",
+  "etiqueta de arreglo": "fix label",
+};
 
 function textoDeComentario(linea: string, ext: string): string {
   let m = linea.match(/^\s*\*\s?(.*)$/) ?? linea.match(/\/\*+\s?(.*?)(\*\/)?\s*$/) ?? linea.match(/<!--\s?(.*?)(-->)?\s*$/);
@@ -220,7 +228,7 @@ function textoDeComentario(linea: string, ext: string): string {
 }
 
 /** Comentarios nuevos (líneas de `nuevo` que no estaban en `viejo`) que narran historia. */
-export function comentariosQueNarran(fichero: string, nuevo: string, viejo = ""): string[] {
+export function comentariosQueNarran(fichero: string, nuevo: string, viejo = "", reglas: Reglas = cargarReglas()): string[] {
   if (!CODIGO.test(fichero)) return [];
   const ext = extname(fichero).toLowerCase();
   const yaEstaban = new Set(viejo.split(/\r?\n/).map((l) => l.trim()));
@@ -229,16 +237,26 @@ export function comentariosQueNarran(fichero: string, nuevo: string, viejo = "")
     if (yaEstaban.has(l.trim())) continue;
     const c = textoDeComentario(l, ext);
     if (!c) continue;
-    const motivos = NARRA.filter(([re]) => re.test(c)).map(([, m]) => m);
+    const motivos = NARRA.filter(([re]) => re.test(c)).map(([, m]) => (reglas.idioma === "en" ? ETIQUETA_EN[m] ?? m : m));
     if (motivos.length) out.push(`[${motivos.join(", ")}] ${l.trim().slice(0, 140)}`);
   }
   return out;
 }
 
-export function avisoComentarios(fichero: string, hallazgos: string[]): string {
+export function avisoComentarios(fichero: string, hallazgos: string[], reglas: Reglas = cargarReglas()): string {
   return (
-    `AVISO (no bloquea): comentario(s) nuevo(s) en ${basename(fichero)} que narran historia en vez de explicar un porqué:\n  ` +
+    tx(
+      `AVISO (no bloquea): comentario(s) nuevo(s) en ${basename(fichero)} que narran historia en vez de explicar un porqué:`,
+      `WARNING (does not block): new comment(s) in ${basename(fichero)} that narrate history instead of explaining a why:`,
+      reglas
+    ) +
+    "\n  " +
     hallazgos.slice(0, 8).join("\n  ") +
-    "\nSi es historia (fecha, quién lo pidió, cómo era antes), quítala del código y, si importa, anótala en la documentación del proyecto. Si es un porqué real, déjalo."
+    "\n" +
+    tx(
+      "Si es historia (fecha, quién lo pidió, cómo era antes), quítala del código y, si importa, anótala en la documentación del proyecto. Si es un porqué real, déjalo.",
+      "If it is history (date, who asked, how it was before), remove it from the code and, if it matters, record it in the project documentation. If it is a real why, keep it.",
+      reglas
+    )
   );
 }

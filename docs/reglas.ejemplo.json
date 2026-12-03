@@ -208,5 +208,9 @@
   "bases_datos": [
     "shop",
     "shop_admin"
+  ],
+  "idioma": "auto",
+  "inicio": [
+    "docs/architecture.md"
   ]
 }

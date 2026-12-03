@@ -79,10 +79,13 @@ export {
   esRutaVieja,
   pasoParaAgente,
   REGLAS_POR_DEFECTO,
+  reglasPorDefecto,
+  idiomaDe,
+  tx,
   AGENTES_PLUGIN,
   esPlugin,
 } from "./orquestador/reglas.js";
-export type { Reglas, Nivel, ReglaPolicia, ReglaGuia, PerfilAgente, ReglasMedico, TipoAccion } from "./orquestador/reglas.js";
+export type { Idioma, Reglas, Nivel, ReglaPolicia, ReglaGuia, PerfilAgente, ReglasMedico, TipoAccion } from "./orquestador/reglas.js";
 export { normalizar, raices, contieneFrase } from "./orquestador/texto.js";
 export { clasificar, filasMapa, elegirMapa, lineaRuta } from "./orquestador/guia.js";
 export type { Clasificacion, FilaMapa, MapaElegido } from "./orquestador/guia.js";
@@ -91,6 +94,8 @@ export type { Leccion, LeccionPuntuada } from "./orquestador/lecciones.js";
 export { componerBrief, BRIEF_MIN_CONFIDENCE } from "./orquestador/brief.js";
 export { contextoInicial, contarCodigo, pendientesDe, textoPendientes, MAX_INICIO, MIN_FICHEROS_MAPA } from "./orquestador/inicio.js";
 export type { Inicio, Pendiente } from "./orquestador/inicio.js";
+export { listarCopias, restaurarCopia } from "./orquestador/copias.js";
+export type { Copia } from "./orquestador/copias.js";
 export type { Brief, BriefInput } from "./orquestador/brief.js";
 export {
   evaluarAccion,

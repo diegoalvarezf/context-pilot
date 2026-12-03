@@ -1,6 +1,6 @@
 import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, statSync } from "fs";
 import { dirname, extname, join, posix, relative, resolve, sep } from "path";
-import { cargarReglas, type Nivel, type Reglas } from "./reglas.js";
+import { cargarReglas, tx, type Nivel, type Reglas } from "./reglas.js";
 import { raizProyecto } from "./policia.js";
 
 // Médico: qué va mal en la sesión. Absorbe sesion_larga.js y mapa_pendiente.js y añade comandos que fallan
@@ -73,12 +73,20 @@ export function revisarSesion(tokens: number, estado: EstadoMedico, reglas: Regl
   const m = reglas.medico;
   if (m.sesion_larga === "apagado" || m.sesion_larga === "silencio_trazado" || tokens < m.sesion_aviso) return null;
   const k = `${Math.round(tokens / 1000)}k`;
-  const consejo = "Guarda el handoff de context-pilot y abre una sesión nueva para la siguiente tarea, o usa /compact si sigues con la misma.";
+  const consejo = tx(
+    "Guarda el handoff de context-pilot y abre una sesión nueva para la siguiente tarea, o usa /compact si sigues con la misma.",
+    "Save the context-pilot handoff and open a new session for the next task, or use /compact if you stay in this one.",
+    reglas
+  );
   if (tokens >= m.sesion_bloqueo && m.sesion_larga === "bloqueo_unico" && !estado.sesionBloqueada) {
     estado.sesionBloqueada = true;
     return {
       bloquear: true,
-      mensaje: `Sesión con ${k} tokens de contexto: cada mensaje ya es muy caro. ${consejo} Si quieres seguir aquí igualmente, reenvía el mensaje.`,
+      mensaje: tx(
+        `Sesión con ${k} tokens de contexto: cada mensaje ya es muy caro. ${consejo} Si quieres seguir aquí igualmente, reenvía el mensaje.`,
+        `Session with ${k} tokens of context: every message is now very expensive. ${consejo} If you want to carry on here anyway, resend the message.`,
+        reglas
+      ),
       contexto: "",
     };
   }
@@ -88,8 +96,12 @@ export function revisarSesion(tokens: number, estado: EstadoMedico, reglas: Regl
   estado.dichos.push(clave);
   return {
     bloquear: false,
-    mensaje: `Sesión larga: ${k} tokens de contexto. ${consejo}`,
-    contexto: `La sesión lleva ${k} tokens de contexto. Al terminar la tarea en curso, guarda el handoff (context-pilot, action set) y menciona una vez al usuario que puede abrir una sesión nueva o usar /compact; si decide seguir, no lo repitas.`,
+    mensaje: tx(`Sesión larga: ${k} tokens de contexto. ${consejo}`, `Long session: ${k} tokens of context. ${consejo}`, reglas),
+    contexto: tx(
+      `La sesión lleva ${k} tokens de contexto. Al terminar la tarea en curso, guarda el handoff (context-pilot, action set) y menciona una vez al usuario que puede abrir una sesión nueva o usar /compact; si decide seguir, no lo repitas.`,
+      `The session is at ${k} tokens of context. When the current task is done, save the handoff (context-pilot, action set) and mention once to the user that they can open a new session or use /compact; if they decide to continue, do not repeat it.`,
+      reglas
+    ),
   };
 }
 
@@ -211,7 +223,11 @@ export function registrar(estado: EstadoMedico, ll: LlamadaHerramienta, reglas: 
     regla: "bucle",
     nivel: reglas.medico.bucle,
     clave: `bucle:${clave}`,
-    texto: `El mismo comando ha fallado ${n} veces seguidas (${clave.slice(0, 120)}). Para y cambia de enfoque: lee el error entero, comprueba la ruta y el entorno, o delega el diagnóstico en el agente caro.`,
+    texto: tx(
+      `El mismo comando ha fallado ${n} veces seguidas (${clave.slice(0, 120)}). Para y cambia de enfoque: lee el error entero, comprueba la ruta y el entorno, o delega el diagnóstico en el agente caro.`,
+      `The same command has failed ${n} times in a row (${clave.slice(0, 120)}). Stop and change approach: read the whole error, check the path and the environment, or delegate the diagnosis to the expensive agent.`,
+      reglas
+    ),
   };
 }
 
@@ -232,7 +248,11 @@ export function revisarCierre(estado: EstadoMedico, reglas: Reglas = cargarRegla
       regla: "mapa_pendiente",
       nivel: m.mapa_pendiente,
       clave: `mapa:${lista}`,
-      texto: `Feature map pendiente: ${lista} no aparece(n) en docs/feature_map. Usa la skill feature-map para añadirlos a su funcionalidad (o crear su fichero y su línea en README.md). Si es un helper sin funcionalidad de usuario, nómbralo en la sección "Sin mapa" del README.md.`,
+      texto: tx(
+        `Feature map pendiente: ${lista} no aparece(n) en docs/feature_map. Usa la skill feature-map para añadirlos a su funcionalidad (o crear su fichero y su línea en README.md). Si es un helper sin funcionalidad de usuario, nómbralo en la sección "Sin mapa" del README.md.`,
+        `Feature map pending: ${lista} ${/,/.test(lista) ? "do" : "does"} not appear in docs/feature_map. Use the feature-map skill to add ${/,/.test(lista) ? "them" : "it"} to its feature (or create its file and its line in README.md). If it is a helper with no user-facing feature, name it in the "Sin mapa" section of README.md.`,
+        reglas
+      ),
     });
   }
 
@@ -247,7 +267,11 @@ export function revisarCierre(estado: EstadoMedico, reglas: Reglas = cargarRegla
       regla: "deploy_olvidado",
       nivel: m.deploy_olvidado,
       clave: `deploy:${lista.join(",")}`,
-      texto: `Editado sin desplegar: ${lista.join(", ")}. Si el cambio está terminado, súbelo con node ~/.claude/hooks/deploy.js; si no, dilo en una línea.`,
+      texto: tx(
+        `Editado sin desplegar: ${lista.join(", ")}. Si el cambio está terminado, súbelo con node ~/.claude/hooks/deploy.js; si no, dilo en una línea.`,
+        `Edited but not deployed: ${lista.join(", ")}. If the change is finished, upload it with node ~/.claude/hooks/deploy.js; if not, say so in one line.`,
+        reglas
+      ),
     });
   }
 
@@ -256,7 +280,11 @@ export function revisarCierre(estado: EstadoMedico, reglas: Reglas = cargarRegla
       regla: "handoff_sin_guardar",
       nivel: m.handoff_sin_guardar,
       clave: `handoff:${estado.editados.length}`,
-      texto: "Hay cambios en esta sesión y no se ha guardado el handoff: guárdalo (context-pilot handoff, action set) con resumen, ficheros y pendientes.",
+      texto: tx(
+        "Hay cambios en esta sesión y no se ha guardado el handoff: guárdalo (context-pilot handoff, action set) con resumen, ficheros y pendientes.",
+        "There are changes in this session and the handoff has not been saved: save it (context-pilot handoff, action set) with summary, files and pending steps.",
+        reglas
+      ),
     });
   }
 

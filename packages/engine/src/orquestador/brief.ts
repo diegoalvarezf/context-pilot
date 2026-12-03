@@ -1,6 +1,6 @@
 import { basename } from "path";
 import type { IContextEngine } from "../types.js";
-import { aplicarAlias, cargarReglas, esRutaVieja, pasoParaAgente, type Reglas } from "./reglas.js";
+import { aplicarAlias, cargarReglas, esRutaVieja, pasoParaAgente, tx, type Reglas } from "./reglas.js";
 import { clasificar, elegirMapa, filasMapa } from "./guia.js";
 import { leerLecciones, leccionesPara } from "./lecciones.js";
 
@@ -30,14 +30,28 @@ export interface Brief {
 
 export function componerBrief(engine: IContextEngine | null, input: BriefInput, reglas: Reglas = cargarReglas()): Brief {
   const root = aplicarAlias(input.root, reglas);
-  const partes: string[] = [`BRIEF de context-pilot para este encargo (proyecto ${basename(root)}).`];
-  partes.push(`Ruta del proyecto: ${root}. Usa siempre esta ruta${esRutaVieja(input.root, reglas) ? " (la que te llegó es la antigua, que ya no sincroniza)" : ""}; si tu directorio de trabajo es otro, no trabajes en él.`);
+  const partes: string[] = [tx(`BRIEF de context-pilot para este encargo (proyecto ${basename(root)}).`, `context-pilot BRIEF for this task (project ${basename(root)}).`, reglas)];
+  const vieja = esRutaVieja(input.root, reglas);
+  partes.push(
+    tx(
+      `Ruta del proyecto: ${root}. Usa siempre esta ruta${vieja ? " (la que te llegó es la antigua, que ya no sincroniza)" : ""}; si tu directorio de trabajo es otro, no trabajes en él.`,
+      `Project path: ${root}. Always use this path${vieja ? " (the one you received is the old one, which no longer syncs)" : ""}; if your working directory is different, do not work in it.`,
+      reglas
+    )
+  );
 
   const m = elegirMapa(input.tarea, filasMapa(root));
-  if (m) partes.push(`Mapa de la funcionalidad: ${root}\\docs\\feature_map\\${m.fila.fichero} (léelo antes de buscar).`);
+  if (m)
+    partes.push(
+      tx(
+        `Mapa de la funcionalidad: ${root}\\docs\\feature_map\\${m.fila.fichero} (léelo antes de buscar).`,
+        `Feature map: ${root}\\docs\\feature_map\\${m.fila.fichero} (read it before searching).`,
+        reglas
+      )
+    );
 
   const c = clasificar(input.tarea, reglas);
-  if (c && !input.subagente) partes.push(`Tipo: ${c.tipo} → ${c.ruta.map((p) => pasoParaAgente(p, input.agente ?? "claude", reglas)).join(" · ")}`);
+  if (c && !input.subagente) partes.push(`${tx("Tipo", "Type", reglas)}: ${c.tipo} → ${c.ruta.map((p) => pasoParaAgente(p, input.agente ?? "claude", reglas)).join(" · ")}`);
 
   let ficheros: string[] = [];
   if (engine) {
@@ -45,7 +59,7 @@ export function componerBrief(engine: IContextEngine | null, input: BriefInput, 
       const mapa = engine.pilot({ projectPath: root, task: input.tarea, budget: BRIEF_BUDGET });
       if (mapa.files.length && mapa.confidence >= BRIEF_MIN_CONFIDENCE) {
         ficheros = mapa.files.slice(0, 6).map((f) => f.path);
-        partes.push(`Ficheros probables (índice de código, confianza ${Math.round(mapa.confidence * 100)} %): ${ficheros.join(", ")}`);
+        partes.push(tx(`Ficheros probables (índice de código, confianza ${Math.round(mapa.confidence * 100)} %): ${ficheros.join(", ")}`, `Likely files (code index, confidence ${Math.round(mapa.confidence * 100)} %): ${ficheros.join(", ")}`, reglas));
       }
     } catch {
       // sin índice, el brief va sin ficheros
@@ -57,11 +71,11 @@ export function componerBrief(engine: IContextEngine | null, input: BriefInput, 
   const barato = !!input.subagente && (baratos.includes(input.subagente.toLowerCase()) || /haiku|flash_lite|explore/i.test(input.subagente));
   const lecciones = leccionesPara(input.tarea, leerLecciones(root), barato ? 1 : 2, barato ? 8 : 6);
   if (lecciones.length) {
-    partes.push("Lecciones del proyecto que aplican:");
+    partes.push(tx("Lecciones del proyecto que aplican:", "Project lessons that apply:", reglas));
     for (const l of lecciones) partes.push(`- ${l.titulo}: ${l.regla}`);
   }
 
-  partes.push("Reglas:");
+  partes.push(tx("Reglas:", "Rules:", reglas));
   for (const r of reglas.brief) partes.push(`- ${r}`);
 
   return { texto: partes.join("\n"), ficheros, lecciones: lecciones.map((l) => l.titulo), mapa: m?.fila.fichero };

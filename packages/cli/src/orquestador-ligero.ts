@@ -10,6 +10,7 @@ import {
   evaluarAccion,
   filtrarDichos,
   registrar,
+  tx,
   validarSintaxis,
   type Accion,
   type EstadoMedico,
@@ -202,7 +203,12 @@ export function post(e: Entrada, agente: string, estado: EstadoOrq, fallo: boole
         const s = validarSintaxis(f);
         if (!s.ok) {
           sintaxisRota = true;
-          textos.unshift(`ERROR DE SINTAXIS en ${f}\n${s.detalle}\nCorrígelo antes de continuar o desplegar.`);
+          textos.unshift(
+            tx(
+              `ERROR DE SINTAXIS en ${f}\n${s.detalle}\nCorrígelo antes de continuar o desplegar.`,
+              `SYNTAX ERROR in ${f}\n${s.detalle}\nFix it before continuing or deploying.`
+            )
+          );
         }
       }
       // Comentarios que narran historia: como comentarios.js, solo lo nuevo y solo avisa

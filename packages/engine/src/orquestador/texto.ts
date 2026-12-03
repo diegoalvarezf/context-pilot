@@ -1,6 +1,6 @@
 import { fold } from "../pilot/lang.js";
 
-// Utilidades de texto en español para casar peticiones con mapas, lecciones y reglas.
+// Utilidades de texto (español e inglés) para casar peticiones con mapas, lecciones y reglas.
 
 /** minúsculas, sin tildes, solo letras/números y espacios simples */
 export function normalizar(s: string): string {
@@ -16,7 +16,10 @@ const VACIAS = new Set(
     "que quien porque pues tambien solo muy mas menos todo toda todos todas otro otra otros otras cada mismo misma " +
     "hace hacer hecho tiene tener tengo hemos haber habia sido estar esta estan sera puede pueden debe deben " +
     "antes despues ahora luego bien vale gracias favor mira dime quiero queria necesito porfa usuario usuarios " +
-    "cliente clientes hoy ayer dias fecha the and with from that this have what when where which"
+    "cliente clientes hoy ayer dias fecha the and with from that this have what when where which " +
+    "about after again also because before being between could does doing during each into just like make more most much need only other over " +
+    "please same should some such than them then there these they those through under very want were will would your user users customer customers " +
+    "today yesterday days date thanks look tell"
   ).split(" ")
 );
 

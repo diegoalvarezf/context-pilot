@@ -84,116 +84,149 @@ export interface Reglas {
    * personales: lo común lo pone el equipo y cada uno añade o cambia lo suyo. Solo se lee del fichero personal.
    */
   reglas_equipo?: string;
+  /** Idioma de los mensajes: "es", "en" o "auto" (el del sistema). En las reglas efectivas ya va resuelto. */
+  idioma?: Idioma | "auto";
+  /** Ficheros del proyecto (rutas relativas) que se cargan al abrir sesión, además del mapa y las lecciones */
+  inicio?: string[];
 }
 
 // Lo propio de cada instalación (alias de carpetas, nombres de subagentes, bases de datos, reglas extra) va en
-// ~/.context-pilot/reglas.json; aquí solo valores genéricos.
-export const REGLAS_POR_DEFECTO: Reglas = {
-  rutas: { alias: {} },
-  agentes: {
-    claude: { barato: "haiku", medio: "sonnet", caro: "opus" },
-    antigravity: { barato: "flash_lite", medio: "flash", caro: "modelo de la sesión" },
-  },
-  guia: [
-    {
-      tipo: "incidencia",
-      si: ["error", "falla", "fallo", "no funciona", "no va", "no carga", "no sale", "no aparece", "no deja", "no cuadra", "bloque", "por debajo del minimo", "incidencia", "ticket", "se queja", "reporta", "negativo"],
-      ruta: ["caro:diagnóstico", "barato:consultas BBDD y logs", "medio:cambio de código"],
+// ~/.context-pilot/reglas.json; aquí solo valores genéricos, en el idioma de la instalación.
+export type Idioma = "es" | "en";
+
+/** `auto` (o nada): el idioma del sistema; español si empieza por "es", inglés si no. */
+export function idiomaDe(pref?: string, env: NodeJS.ProcessEnv = process.env): Idioma {
+  if (pref === "es" || pref === "en") return pref;
+  let loc = env.LC_ALL || env.LC_MESSAGES || env.LANG || "";
+  if (!loc) {
+    try {
+      loc = Intl.DateTimeFormat().resolvedOptions().locale;
+    } catch {
+      loc = "";
+    }
+  }
+  return /^es/i.test(loc) ? "es" : "en";
+}
+
+export function reglasPorDefecto(idioma: Idioma = "es"): Reglas {
+  const t = (es: string, en: string) => (idioma === "en" ? en : es);
+  return {
+    rutas: { alias: {} },
+    agentes: {
+      claude: { barato: "haiku", medio: "sonnet", caro: "opus" },
+      antigravity: { barato: "flash_lite", medio: "flash", caro: t("modelo de la sesión", "the session's model") },
     },
-    {
-      tipo: "busqueda",
-      si: ["donde esta", "donde se", "busca", "lista", "listar", "compara", "md5", "cuantos", "cuantas", "que ficheros", "quien usa"],
-      ruta: ["barato:buscar y listar"],
+    // Las palabras van en los dos idiomas: la tarea puede venir en cualquiera de ellos
+    guia: [
+      {
+        tipo: "incidencia",
+        si: [
+          "error", "falla", "fallo", "no funciona", "no va", "no carga", "no sale", "no aparece", "no deja", "no cuadra", "bloque",
+          "por debajo del minimo", "incidencia", "ticket", "se queja", "reporta", "negativo",
+          "bug", "broken", "crash", "fails", "failing", "not working", "doesn't work", "does not work", "exception", "stack trace",
+          "regression", "wrong result",
+        ],
+        ruta: [t("caro:diagnóstico", "caro:diagnosis"), t("barato:consultas BBDD y logs", "barato:database queries and logs"), t("medio:cambio de código", "medio:code change")],
+      },
+      {
+        tipo: "busqueda",
+        si: [
+          "donde esta", "donde se", "busca", "lista", "listar", "compara", "md5", "cuantos", "cuantas", "que ficheros", "quien usa",
+          "where is", "where does", "find all", "search for", "list all", "compare", "how many", "which files", "who uses",
+        ],
+        ruta: [t("barato:buscar y listar", "barato:search and list")],
+      },
+      {
+        tipo: "diseno",
+        si: [
+          "disena", "diseño", "arquitectura", "audita", "auditoria", "refactoriza", "como deberia", "propuesta", "revisa el codigo",
+          "revision de codigo", "code review",
+          "design", "architecture", "audit", "how should", "proposal", "review the code",
+        ],
+        ruta: [t("caro:diseño o revisión", "caro:design or review")],
+      },
+      {
+        // Tareas que cruzan muchos ficheros o proyectos: fases con varios agentes y verificación (lo arranca el usuario)
+        tipo: "grande",
+        si: [
+          "herramienta nueva", "nueva herramienta", "todas las herramientas", "todos los modulos", "varios modulos", "todo el proyecto",
+          "todos los proyectos", "varios proyectos", "reescribe", "rehacer entera", "migrar todo", "migra todo", "refactor completo", "workflow",
+          "whole project", "entire project", "all modules", "several modules", "all projects", "rewrite", "migrate everything", "full refactor",
+        ],
+        ruta: [t("caro:plan por fases", "caro:phased plan"), t("workflow:reparto y verificación", "workflow:split and verify")],
+      },
+      {
+        tipo: "cambio",
+        si: [
+          "anade", "añade", "agrega", "cambia", "quita", "elimina", "modifica", "implementa", "crea", "pon ", "mueve", "renombra", "actualiza",
+          "add ", "change ", "remove ", "delete ", "modify", "implement", "create ", "rename", "update ", "move ",
+        ],
+        ruta: [t("medio:cambio acotado (o directo si es pequeño)", "medio:bounded change (or directly if small)")],
+      },
+    ],
+    policia: [
+      {
+        id: "secretos",
+        accion: "*",
+        // Claves privadas y credenciales de nube: nunca se leen ni se copian
+        patron: "(^|[\\\\/\\s])(\\.ssh[\\\\/]+id_[a-z0-9_]+(?!\\.pub)\\b|\\.aws[\\\\/]+credentials|\\.netrc\\b|\\.config[\\\\/]+gcloud[\\\\/]+(credentials|application_default_credentials))",
+        nivel: "deny",
+        motivo: t(
+          "Claves privadas y credenciales (ssh, aws, gcloud, .netrc) no se leen, copian ni modifican desde aquí.",
+          "Private keys and credentials (ssh, aws, gcloud, .netrc) are not read, copied or changed from here."
+        ),
+      },
+      {
+        id: "sql_escritura",
+        accion: "terminal",
+        patron:
+          "\\b(ALTER\\s+TABLE|DROP\\s+(TABLE|DATABASE|INDEX|VIEW)|TRUNCATE\\s+(TABLE\\s+)?\\w|DELETE\\s+FROM|UPDATE\\s+[`\\w.]+\\s+SET|INSERT\\s+(IGNORE\\s+)?INTO|REPLACE\\s+INTO|CREATE\\s+(TABLE|INDEX|DATABASE|VIEW)|RENAME\\s+TABLE|GRANT\\s+\\w)",
+        y: "\\bmysql(\\.exe)?\\b|\\bpsql\\b|\\bsqlite3\\b|\\bmysqli_|\\bnew\\s+mysqli\\b|\\bnew\\s+PDO\\b|->\\s*(query|exec|prepare)\\s*\\(|\\bmysqldump\\b",
+        nivel: "deny",
+        motivo: t(
+          "El SQL de escritura (ALTER, DELETE, UPDATE, INSERT, DDL) no se ejecuta desde aquí: entrégalo listo al usuario con tablas cualificadas (bbdd.tabla).",
+          "SQL that writes (ALTER, DELETE, UPDATE, INSERT, DDL) is not run from here: hand it to the user ready, with qualified tables (db.table)."
+        ),
+      },
+    ],
+    medico: {
+      sesion_aviso: 200_000,
+      sesion_bloqueo: 400_000,
+      fallos_seguidos: 3,
+      sesion_larga: "bloqueo_unico",
+      mapa_pendiente: "bloqueo_unico",
+      mapa_ausente: "aviso",
+      bucle: "silencio_trazado",
+      deploy_olvidado: "silencio_trazado",
+      handoff_sin_guardar: "silencio_trazado",
     },
-    {
-      tipo: "diseno",
-      si: ["disena", "diseño", "arquitectura", "audita", "auditoria", "refactoriza", "como deberia", "propuesta", "revisa el codigo", "revision de codigo", "code review"],
-      ruta: ["caro:diseño o revisión"],
-    },
-    {
-      // Tareas que cruzan muchos ficheros o proyectos: fases con varios agentes y verificación (lo arranca el usuario)
-      tipo: "grande",
-      si: ["herramienta nueva", "nueva herramienta", "todas las herramientas", "todos los modulos", "varios modulos", "todo el proyecto", "todos los proyectos", "varios proyectos", "reescribe", "rehacer entera", "migrar todo", "migra todo", "refactor completo", "workflow"],
-      ruta: ["caro:plan por fases", "workflow:reparto y verificación"],
-    },
-    {
-      tipo: "cambio",
-      si: ["anade", "añade", "agrega", "cambia", "quita", "elimina", "modifica", "implementa", "crea", "pon ", "mueve", "renombra", "actualiza"],
-      ruta: ["medio:cambio acotado (o directo si es pequeño)"],
-    },
-  ],
-  policia: [
-    {
-      id: "secretos",
-      accion: "*",
-      patron: "\\.claude[\\\\/]+secretos",
-      nivel: "deny",
-      motivo: "La carpeta ~/.claude/secretos no se lee, copia, lista ni modifica desde aquí: solo la usa verificar.js.",
-    },
-    {
-      id: "entorno_copia",
-      accion: "terminal",
-      // El verbo abre un comando (inicio, o tras ; & | () y entorno.php es uno de sus argumentos: no basta con que
-      // las dos palabras aparezcan en cualquier parte (un mensaje de commit, un echo)
-      patron: "(^|[;&|(]\\s*)(sudo\\s+)?(cp|mv|copy|move|xcopy|robocopy|rsync|Copy-Item|Move-Item)\\b[^;&|\\n]*entorno\\.php",
-      nivel: "deny",
-      motivo: "entorno.php nunca se copia ni se mueve entre árboles: es distinto en cada entorno.",
-    },
-    {
-      id: "entorno_subida",
-      accion: "terminal",
-      patron: "(^|[;&|(]\\s*)(scp|sftp|rsync)\\b[^;&|\\n]*entorno\\.php",
-      nivel: "ask",
-      motivo: "Se va a subir entorno.php a un servidor. Requiere confirmación humana.",
-    },
-    {
-      id: "sql_escritura",
-      accion: "terminal",
-      patron:
-        "\\b(ALTER\\s+TABLE|DROP\\s+(TABLE|DATABASE|INDEX|VIEW)|TRUNCATE\\s+(TABLE\\s+)?\\w|DELETE\\s+FROM|UPDATE\\s+[`\\w.]+\\s+SET|INSERT\\s+(IGNORE\\s+)?INTO|REPLACE\\s+INTO|CREATE\\s+(TABLE|INDEX|DATABASE|VIEW)|RENAME\\s+TABLE|GRANT\\s+\\w)",
-      y: "\\bmysql(\\.exe)?\\b|\\bmysqli_|\\bnew\\s+mysqli\\b|\\bnew\\s+PDO\\b|->\\s*(query|exec|prepare)\\s*\\(|\\bmysqldump\\b",
-      nivel: "deny",
-      motivo: "El SQL de escritura (ALTER, DELETE, UPDATE, INSERT, DDL) no se ejecuta desde aquí: entrégalo listo al usuario con tablas cualificadas (bbdd.tabla).",
-    },
-    {
-      id: "navegador_claude",
-      accion: "navegador",
-      patron: ".",
-      nivel: "silencio_trazado",
-      agentes: ["claude"],
-      motivo: "En Claude Code no se usa el navegador para probar: valida en local (php -l, node --check, curl) o con verificar.js.",
-    },
-    {
-      id: "navegador_antigravity",
-      accion: "navegador",
-      patron: ".",
-      nivel: "silencio_trazado",
-      agentes: ["antigravity"],
-      motivo: "En Antigravity el navegador se usa preguntando antes cada vez.",
-    },
-  ],
-  medico: {
-    sesion_aviso: 200_000,
-    sesion_bloqueo: 400_000,
-    fallos_seguidos: 3,
-    sesion_larga: "bloqueo_unico",
-    mapa_pendiente: "bloqueo_unico",
-    mapa_ausente: "aviso",
-    bucle: "silencio_trazado",
-    deploy_olvidado: "silencio_trazado",
-    handoff_sin_guardar: "silencio_trazado",
-  },
-  protegidos_globales: ["entorno.php", "config.php", "config_prod.php", "ia_config.php", "sftp.json"],
-  brief: [
-    "SQL de escritura (ALTER, DELETE, UPDATE, INSERT, DDL): nunca lo ejecutes; devuélvelo listo con bbdd.tabla.",
-    "No despliegues ni toques servidores salvo que el encargo lo diga; el principal revisa y despliega.",
-    "No uses git en las carpetas sincronizadas; no hagas copias a mano (hay copia automática).",
-    "Para localizar código usa context-pilot (pilot, find_symbol, outline) pasando path con la ruta del proyecto.",
-    "Devuelve: qué ficheros tocaste (ruta absoluta), qué concluyes y qué queda pendiente.",
-  ],
-  proyectos_md: join(homedir(), ".claude", "proyectos.md"),
-  bases_datos: [],
-};
+    protegidos_globales: [".env", ".env.local", ".env.production"],
+    brief: [
+      t(
+        "SQL de escritura (ALTER, DELETE, UPDATE, INSERT, DDL): nunca lo ejecutes; devuélvelo listo con bbdd.tabla.",
+        "SQL that writes (ALTER, DELETE, UPDATE, INSERT, DDL): never run it; return it ready, with db.table."
+      ),
+      t(
+        "No despliegues ni toques servidores salvo que el encargo lo diga; el principal revisa y despliega.",
+        "Do not deploy or touch servers unless the assignment says so; the main agent reviews and deploys."
+      ),
+      t(
+        "Para localizar código usa context-pilot (pilot, find_symbol, outline) pasando path con la ruta del proyecto.",
+        "To find code use context-pilot (pilot, find_symbol, outline) with path set to the project folder."
+      ),
+      t(
+        "Devuelve: qué ficheros tocaste (ruta absoluta), qué concluyes y qué queda pendiente.",
+        "Return: which files you touched (absolute paths), what you conclude and what is left."
+      ),
+    ],
+    proyectos_md: "",
+    bases_datos: [],
+    inicio: [],
+    idioma,
+  };
+}
+
+export const REGLAS_POR_DEFECTO: Reglas = reglasPorDefecto("es");
 
 export function ficheroReglas(): string {
   return join(process.env.CONTEXT_PILOT_HOME || join(homedir(), ".context-pilot"), "reglas.json");
@@ -240,7 +273,9 @@ export function cargarReglas(file = ficheroReglas()): Reglas {
   const deEquipo = equipo && mtimeDe(equipo) >= 0 ? leerJson(equipo) : {};
   // El fichero del equipo no puede apuntar a otro fichero de equipo
   delete deEquipo.reglas_equipo;
-  const reglas = mezclar(mezclar(mezclar(REGLAS_POR_DEFECTO, defectoDelPlugin()), deEquipo), propias);
+  const idioma = idiomaDe(propias.idioma ?? deEquipo.idioma);
+  const reglas = mezclar(mezclar(mezclar(reglasPorDefecto(idioma), defectoDelPlugin()), deEquipo), propias);
+  reglas.idioma = idioma;
   cache = { clave, reglas };
   return reglas;
 }
@@ -263,6 +298,8 @@ export function mezclar(base: Reglas, propias: Partial<Reglas>): Reglas {
     brief: propias.brief ?? base.brief,
     proyectos_md: propias.proyectos_md ?? base.proyectos_md,
     bases_datos: propias.bases_datos ?? base.bases_datos,
+    inicio: propias.inicio ?? base.inicio ?? [],
+    idioma: propias.idioma ?? base.idioma,
     ...(propias.reglas_equipo ?? base.reglas_equipo ? { reglas_equipo: propias.reglas_equipo ?? base.reglas_equipo } : {}),
   };
 }
@@ -302,6 +339,11 @@ export function esRutaVieja(path: string, reglas: Reglas = cargarReglas()): bool
   return aplicarAlias(path, reglas) !== path;
 }
 
+/** El texto en el idioma de las reglas efectivas. */
+export function tx(es: string, en: string, reglas: Reglas = cargarReglas()): string {
+  return reglas.idioma === "en" ? en : es;
+}
+
 /** "barato:qué" → "qué → haiku" (o el subagente barato de ese agente). */
 export function pasoParaAgente(paso: string, agente: string, reglas: Reglas = cargarReglas()): string {
   const perfil = reglas.agentes[agente] ?? reglas.agentes.claude;
@@ -309,9 +351,9 @@ export function pasoParaAgente(paso: string, agente: string, reglas: Reglas = ca
   const que = resto.join(":").trim();
   const quien =
     nivel === "barato" ? perfil.barato : nivel === "medio" ? perfil.medio : nivel === "caro" ? perfil.caro : nivel === "directo"
-            ? "directo"
+            ? tx("directo", "directly", reglas)
             : nivel === "workflow"
-              ? "workflow (propónselo al usuario: lo arranca él pidiendo «usa un workflow»)"
+              ? tx("workflow (propónselo al usuario: lo arranca él pidiendo «usa un workflow»)", "workflow (suggest it to the user: they start it by asking to «use a workflow»)", reglas)
               : nivel;
   return que ? `${que} → ${quien}` : quien;
 }

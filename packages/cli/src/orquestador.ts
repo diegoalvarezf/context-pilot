@@ -18,6 +18,7 @@ import {
   revisarCierre,
   revisarSesion,
   tokensDeContexto,
+  tx,
   type Hallazgo,
 } from "context-pilot-engine";
 import { editedPaths, toolCallsOf } from "./trace.js";
@@ -71,9 +72,13 @@ function sesionInicio(e: Entrada, agente: string): Decision {
       {
         clave: "indice_ausente",
         modo: "proponer",
-        texto: "Índice de código: esta carpeta no es un repositorio git ni está indexada, así que context-pilot no puede guiar. Propón indexarla con la herramienta index_project (path = esta carpeta).",
+        texto: tx(
+          "Índice de código: esta carpeta no es un repositorio git ni está indexada, así que context-pilot no puede guiar. Propón indexarla con la herramienta index_project (path = esta carpeta).",
+          "Code index: this folder is not a git repository nor indexed, so context-pilot cannot guide. Propose indexing it with the index_project tool (path = this folder).",
+          reglas
+        ),
       },
-    ]);
+    ], reglas);
     return { stdout: contexto(agente, "session-start", texto), dicho: true, motivo: "inicio:pendiente:indice_ausente", proyecto: e.cwd };
   }
   const i = contextoInicial(root);
@@ -109,7 +114,12 @@ function subagenteFin(e: Entrada, agente: string): Decision {
     try {
       engine = new ContextEngine();
       const resumen = (e.ultimoMensaje ?? "").replace(/\s+/g, " ").slice(0, 300);
-      engine.addHandoffNote({ projectPath: root, agent: `${agente}/${e.tipoSubagente ?? "subagente"}`, text: `Editó ${editados.slice(0, 8).join(", ")}${resumen ? `. ${resumen}` : ""}` });
+      const reglas = cargarReglas();
+      engine.addHandoffNote({
+        projectPath: root,
+        agent: `${agente}/${e.tipoSubagente ?? tx("subagente", "subagent", reglas)}`,
+        text: `${tx("Editó", "Edited", reglas)} ${editados.slice(0, 8).join(", ")}${resumen ? `. ${resumen}` : ""}`,
+      });
     } catch {
       // la nota es un extra
     } finally {
@@ -117,7 +127,10 @@ function subagenteFin(e: Entrada, agente: string): Decision {
     }
   }
   if (!viejos.length) return { dicho: false, motivo: "nota en handoff", ficheros: editados, proyecto: root };
-  const motivo = `Has editado en la carpeta antigua (no sincroniza): ${viejos.join(", ")}. Repite esos cambios en la ruta buena (${aplicarAlias(viejos[0])}) y devuelve las rutas correctas.`;
+  const motivo = tx(
+    `Has editado en la carpeta antigua (no sincroniza): ${viejos.join(", ")}. Repite esos cambios en la ruta buena (${aplicarAlias(viejos[0])}) y devuelve las rutas correctas.`,
+    `You edited in the old folder (it does not sync): ${viejos.join(", ")}. Redo those changes in the right path (${aplicarAlias(viejos[0])}) and return the correct paths.`
+  );
   return {
     stdout: agente === "antigravity" ? contexto(agente, "subagent-stop", motivo) : JSON.stringify({ decision: "block", reason: motivo }),
     dicho: true,
@@ -174,7 +187,12 @@ export function extraPrompt(raw: string, root: string | null, agente: string, es
     }
   }
   if (root && esRutaVieja(e.cwd ?? root)) {
-    out.contexto.push(`La carpeta de trabajo es la antigua (no sincroniza). Trabaja en ${aplicarAlias(e.cwd ?? root)}.`);
+    out.contexto.push(
+      tx(
+        `La carpeta de trabajo es la antigua (no sincroniza). Trabaja en ${aplicarAlias(e.cwd ?? root)}.`,
+        `The working folder is the old one (it does not sync). Work in ${aplicarAlias(e.cwd ?? root)}.`
+      )
+    );
     out.motivos.push("ruta_vieja");
   }
   guardarEstado(e.sesion, estado);

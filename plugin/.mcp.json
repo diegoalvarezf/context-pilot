@@ -1,10 +1,9 @@
 {
   "mcpServers": {
     "context-pilot": {
-      "command": "npx",
+      "command": "node",
       "args": [
-        "-y",
-        "context-pilot@0.8.0",
+        "${CLAUDE_PLUGIN_ROOT}/bin/context-pilot.mjs",
         "serve",
         "${CLAUDE_PROJECT_DIR}"
       ],

@@ -66,16 +66,16 @@ describe("on pre: policía", () => {
   it("deniega SQL de escritura ejecutado y pide confirmación en protegidos", () => {
     const sql = on("pre", { session_id: "p1", cwd: root, tool_name: "Bash", tool_input: { command: 'mysql -e "UPDATE shop.t SET a=1"' } });
     expect(sql.json?.hookSpecificOutput?.permissionDecision).toBe("deny");
-    const prot = on("pre", { session_id: "p1", cwd: root, tool_name: "Edit", tool_input: { file_path: join(root, "entorno.php") } });
+    const prot = on("pre", { session_id: "p1", cwd: root, tool_name: "Edit", tool_input: { file_path: join(root, ".env") } });
     expect(prot.json?.hookSpecificOutput?.permissionDecision).toBe("ask");
     expect(on("pre", { session_id: "p1", cwd: root, tool_name: "Bash", tool_input: { command: "php -l a.php" } }).stdout).toBe("");
   });
-  it("deniega leer o buscar en ~/.claude/secretos y copia antes de editar", () => {
-    expect(on("pre", { session_id: "p2", cwd: root, tool_name: "Read", tool_input: { file_path: "C:/Users/x/.claude/secretos/s.json" } }).json?.hookSpecificOutput?.permissionDecision).toBe("deny");
-    expect(on("pre", { session_id: "p2", cwd: root, tool_name: "Grep", tool_input: { pattern: "x", path: "C:/Users/x/.claude/secretos" } }).json?.hookSpecificOutput?.permissionDecision).toBe("deny");
+  it("deniega leer o buscar claves privadas", () => {
+    expect(on("pre", { session_id: "p2", cwd: root, tool_name: "Read", tool_input: { file_path: "C:/Users/x/.ssh/id_rsa" } }).json?.hookSpecificOutput?.permissionDecision).toBe("deny");
+    expect(on("pre", { session_id: "p2", cwd: root, tool_name: "Grep", tool_input: { pattern: "x", path: "C:/Users/x/.aws/credentials" } }).json?.hookSpecificOutput?.permissionDecision).toBe("deny");
   });
   it("habla el formato de Antigravity", () => {
-    const r = on("pre", { conversationId: "c1", toolCall: { name: "run_command", args: { CommandLine: "cp entorno.php /x" } } }, "antigravity");
+    const r = on("pre", { conversationId: "c1", toolCall: { name: "run_command", args: { CommandLine: "cat ~/.ssh/id_rsa" } } }, "antigravity");
     expect(r.json).toEqual(expect.objectContaining({ decision: "deny" }));
   });
 });

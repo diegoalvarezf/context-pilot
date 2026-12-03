@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "fs";
 import { homedir } from "os";
 import { basename, join, resolve } from "path";
 import type { DatabaseSync } from "node:sqlite";
-import { aplicarAlias, cargarReglas, type Reglas } from "./reglas.js";
+import { aplicarAlias, cargarReglas, tx, type Reglas } from "./reglas.js";
 import { leerLecciones, leccionesPara, type LeccionPuntuada } from "./lecciones.js";
 import { elegirMapa, filasMapa, type MapaElegido } from "./guia.js";
 
@@ -137,12 +137,12 @@ export function cruceEntreProyectos(tarea: string, raizActual: string, raices: s
 }
 
 /** Texto de la tool `conocimiento`. */
-export function describirProyecto(p: Proyecto): string {
+export function describirProyecto(p: Proyecto, reglas: Reglas = cargarReglas()): string {
   return [
-    `Proyecto ${p.nombre}: ${p.ruta}`,
-    `Destino: ${p.destino}`,
-    `BBDD: ${p.bbdd}`,
-    ...(p.reglas ? [`Reglas: ${p.reglas}`] : []),
+    `${tx("Proyecto", "Project", reglas)} ${p.nombre}: ${p.ruta}`,
+    `${tx("Destino", "Target", reglas)}: ${p.destino}`,
+    `${tx("BBDD", "Database", reglas)}: ${p.bbdd}`,
+    ...(p.reglas ? [`${tx("Reglas", "Rules", reglas)}: ${p.reglas}`] : []),
   ].join("\n");
 }
 
@@ -152,14 +152,22 @@ export function reglasParaAgente(reglas: Reglas, agente: string): string {
     .filter((r) => r.nivel !== "apagado" && (!r.agentes || r.agentes.includes(agente)))
     .map((r) => `- [${r.nivel}] ${r.motivo}`);
   return [
-    `Delegación (${agente}): búsquedas y cambios literales → ${perfil.barato}; cambios acotados → ${perfil.medio}; causa desconocida, diseño o revisión → ${perfil.caro}.`,
+    tx(
+      `Delegación (${agente}): búsquedas y cambios literales → ${perfil.barato}; cambios acotados → ${perfil.medio}; causa desconocida, diseño o revisión → ${perfil.caro}.`,
+      `Delegation (${agente}): searches and literal changes → ${perfil.barato}; bounded changes → ${perfil.medio}; unknown cause, design or review → ${perfil.caro}.`,
+      reglas
+    ),
     "",
-    "Reglas que se hacen cumplir:",
+    tx("Reglas que se hacen cumplir:", "Enforced rules:", reglas),
     ...policia,
     "",
-    "Reglas para subagentes:",
+    tx("Reglas para subagentes:", "Rules for subagents:", reglas),
     ...reglas.brief.map((b) => `- ${b}`),
     "",
-    `Ficheros protegidos (piden confirmación): ${reglas.protegidos_globales.join(", ")} + los "protegidos" del .claude/deploy.json del proyecto.`,
+    tx(
+      `Ficheros protegidos (piden confirmación): ${reglas.protegidos_globales.join(", ")} + los "protegidos" del .claude/deploy.json del proyecto.`,
+      `Protected files (ask for confirmation): ${reglas.protegidos_globales.join(", ")} + the "protegidos" of the project's .claude/deploy.json.`,
+      reglas
+    ),
   ].join("\n");
 }

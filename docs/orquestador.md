@@ -59,6 +59,15 @@ The layers apply as defaults ← team ← personal, so the team sets what is com
 - `policia`: regex rules with a level (`deny`, `ask`, `aviso`, `silencio_trazado`, `apagado`), optionally per agent.
 - `medico`: thresholds and the level of each Doctor rule.
 - `bases_datos`: databases whose qualified tables (`db.table`) are looked up across projects.
+- `idioma`: `es`, `en` or `auto` (the system language). Defaults (task words, messages, brief rules) follow it;
+  task words are matched in both languages.
+- `inicio`: extra project files (relative paths) loaded at session start, after the map and the lessons.
+
+Defaults are generic: private keys and cloud credentials, SQL that writes run against a database, `.env` files
+protected. Anything specific to one setup (environment files, browser policy, sync folders) belongs in `reglas.json`.
+
+Backups made before each edit (`~/.claude/copias`, 30 days) are listed and put back with
+`context-pilot restore <file> [n]`.
 
 ## Measuring
 

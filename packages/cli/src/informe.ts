@@ -1,3 +1,4 @@
+import { cargarReglas, tx } from "context-pilot-engine";
 import { toolCallsOf, type ToolCall, type TraceRecord } from "./trace.js";
 
 // Métricas de docs/orquestador.md §7, a partir de los transcripts de Claude Code y de la traza.
@@ -77,7 +78,7 @@ export function analizarTranscript(texto: string, esSubagente: boolean): Metrica
     delegaciones,
     tokens,
     editaLecciones: calls.filter((c) => /^(Edit|Write|MultiEdit)$/.test(c.name) && /lessons\.md$/i.test(String(c.input.file_path ?? ""))).length,
-    conBrief: texto.includes("BRIEF de context-pilot"),
+    conBrief: texto.includes("BRIEF de context-pilot") || texto.includes("context-pilot BRIEF"),
     bucles,
   };
 }
@@ -115,22 +116,31 @@ export function resumir(sesiones: MetricasSesion[], traza: TraceRecord[], usoMcp
     }
   }
 
+  const reglas = cargarReglas();
+  const t = (es: string, en: string) => tx(es, en, reglas);
   const l: string[] = [];
-  l.push(`Sesiones principales con trabajo: ${principales.length}; subagentes: ${subs.length}.`);
-  l.push(`context-pilot antes de la primera búsqueda: ${pilotPrimero.length}/${conBusqueda.length} (${pct(pilotPrimero.length, conBusqueda.length)}). Objetivo ≥70 %.`);
-  l.push(`Subagentes con brief: ${subs.filter((s) => s.conBrief).length}/${subs.length} (${pct(subs.filter((s) => s.conBrief).length, subs.length)}); que usan context-pilot: ${subs.filter((s) => s.primerPilot >= 0).length}. Objetivo brief ≥80 %.`);
-  l.push(`Delegación desde el principal: ${Object.entries(deleg).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(", ") || "ninguna"}.`);
-  l.push(`Bash/PowerShell del principal: total ${principales.reduce((a, s) => a + s.bash, 0)}, máx. en una sesión ${Math.max(0, ...principales.map((s) => s.bash))}.`);
-  l.push(`Tokens por sesión principal (in+cache+out), mediana: ${Math.round(mediana(principales.map((s) => s.tokens)) / 1000)}k.`);
-  l.push(`Comandos en bucle (≥3 errores seguidos): ${sesiones.reduce((a, s) => a + s.bucles, 0)}. Ediciones de lessons.md: ${principales.reduce((a, s) => a + s.editaLecciones, 0)}.`);
-  l.push(`Intervenciones de context-pilot: ${dichas.length} en ${llamadas} llamadas a herramientas (${llamadas ? ((dichas.length / llamadas) * 100).toFixed(1) : "—"} por 100). Objetivo ≤3.`);
+  l.push(t(`Sesiones principales con trabajo: ${principales.length}; subagentes: ${subs.length}.`, `Main sessions with work: ${principales.length}; subagents: ${subs.length}.`));
+  l.push(t(`context-pilot antes de la primera búsqueda: ${pilotPrimero.length}/${conBusqueda.length} (${pct(pilotPrimero.length, conBusqueda.length)}). Objetivo ≥70 %.`, `context-pilot before the first search: ${pilotPrimero.length}/${conBusqueda.length} (${pct(pilotPrimero.length, conBusqueda.length)}). Target ≥70 %.`));
+  l.push(
+    t(
+      `Subagentes con brief: ${subs.filter((s) => s.conBrief).length}/${subs.length} (${pct(subs.filter((s) => s.conBrief).length, subs.length)}); que usan context-pilot: ${subs.filter((s) => s.primerPilot >= 0).length}. Objetivo brief ≥80 %.`,
+      `Subagents with brief: ${subs.filter((s) => s.conBrief).length}/${subs.length} (${pct(subs.filter((s) => s.conBrief).length, subs.length)}); using context-pilot: ${subs.filter((s) => s.primerPilot >= 0).length}. Brief target ≥80 %.`
+    )
+  );
+  const delegTxt = Object.entries(deleg).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(", ");
+  l.push(`${t("Delegación desde el principal", "Delegation from the main session")}: ${delegTxt || t("ninguna", "none")}.`);
+  l.push(t(`Bash/PowerShell del principal: total ${principales.reduce((a, s) => a + s.bash, 0)}, máx. en una sesión ${Math.max(0, ...principales.map((s) => s.bash))}.`, `Bash/PowerShell in the main session: total ${principales.reduce((a, s) => a + s.bash, 0)}, max in one session ${Math.max(0, ...principales.map((s) => s.bash))}.`));
+  l.push(t(`Tokens por sesión principal (in+cache+out), mediana: ${Math.round(mediana(principales.map((s) => s.tokens)) / 1000)}k.`, `Tokens per main session (in+cache+out), median: ${Math.round(mediana(principales.map((s) => s.tokens)) / 1000)}k.`));
+  l.push(t(`Comandos en bucle (≥3 errores seguidos): ${sesiones.reduce((a, s) => a + s.bucles, 0)}. Ediciones de lessons.md: ${principales.reduce((a, s) => a + s.editaLecciones, 0)}.`, `Commands in a loop (≥3 errors in a row): ${sesiones.reduce((a, s) => a + s.bucles, 0)}. lessons.md edits: ${principales.reduce((a, s) => a + s.editaLecciones, 0)}.`));
+  const porCien = llamadas ? ((dichas.length / llamadas) * 100).toFixed(1) : "—";
+  l.push(t(`Intervenciones de context-pilot: ${dichas.length} en ${llamadas} llamadas a herramientas (${porCien} por 100). Objetivo ≤3.`, `context-pilot interventions: ${dichas.length} in ${llamadas} tool calls (${porCien} per 100). Target ≤3.`));
   if (porRegla.size) {
-    l.push("Por regla (dicho / callado o trazado):");
+    l.push(t("Por regla (dicho / callado o trazado):", "By rule (said / silent or traced):"));
     for (const [k, v] of [...porRegla.entries()].sort((a, b) => b[1].dicho - a[1].dicho || b[1].callado - a[1].callado).slice(0, 20)) l.push(`  ${k}: ${v.dicho} / ${v.callado}`);
   }
   if (usoMcp.length) {
-    l.push("Llamadas MCP por agente y tool:");
-    for (const u of usoMcp) l.push(`  ${u.agent ?? "(sin agente)"} ${u.tool}: ${u.calls}`);
+    l.push(t("Llamadas MCP por agente y tool:", "MCP calls by agent and tool:"));
+    for (const u of usoMcp) l.push(`  ${u.agent ?? t("(sin agente)", "(no agent)")} ${u.tool}: ${u.calls}`);
   }
   return { lineas: l };
 }

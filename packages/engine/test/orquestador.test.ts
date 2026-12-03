@@ -21,6 +21,10 @@ import {
   leerProyectos,
   lineaRuta,
   mezclar,
+  pendientesDe,
+  reglasPorDefecto,
+  revisarSesion,
+  textoPendientes,
   REGLAS_POR_DEFECTO,
   registrar,
   revisarCierre,
@@ -31,8 +35,38 @@ import {
 
 const tmp = (n: string) => mkdtempSync(join(tmpdir(), n));
 
-describe("policía (mismas decisiones que ~/.claude/hooks/reglas.js)", () => {
+describe("policía: valores genéricos", () => {
   const r = REGLAS_POR_DEFECTO;
+  it("deniega claves privadas y credenciales, pero no la clave pública", () => {
+    expect(evaluarAccion({ tipo: "leer", fichero: "/home/u/.ssh/id_ed25519" }, "claude", r).decision).toBe("deny");
+    expect(evaluarAccion({ tipo: "terminal", comando: "cat ~/.aws/credentials" }, "claude", r).decision).toBe("deny");
+    expect(evaluarAccion({ tipo: "leer", fichero: "/home/u/.ssh/id_ed25519.pub" }, "claude", r).decision).toBe(null);
+  });
+  it("lo propio de una instalación no viene por defecto", () => {
+    expect(evaluarAccion({ tipo: "terminal", comando: "cp entorno.php ../otro/" }, "claude", r).decision).toBe(null);
+    expect(evaluarAccion({ tipo: "navegador", comando: "navigate" }, "claude", r).regla).toBeUndefined();
+    expect(evaluarAccion({ tipo: "editar", fichero: join(tmp("cp-pol-"), ".env") }, "claude", r).decision).toBe("ask");
+  });
+});
+
+describe("policía con reglas de una instalación (las de ~/.claude/hooks/reglas.js)", () => {
+  // Lo que una instalación pone en su reglas.json (ver docs/reglas.ejemplo.json)
+  const r = mezclar(REGLAS_POR_DEFECTO, {
+    protegidos_globales: [...REGLAS_POR_DEFECTO.protegidos_globales, "entorno.php"],
+    policia: [
+      { id: "secretos_claude", accion: "*", patron: "\\.claude[\\\\/]+secretos", nivel: "deny", motivo: "secretos" },
+      {
+        id: "entorno_copia",
+        accion: "terminal",
+        patron: "(^|[;&|(]\\s*)(sudo\\s+)?(cp|mv|copy|move|xcopy|robocopy|rsync|Copy-Item|Move-Item)\\b[^;&|\\n]*entorno\\.php",
+        nivel: "deny",
+        motivo: "entorno",
+      },
+      { id: "entorno_subida", accion: "terminal", patron: "(^|[;&|(]\\s*)(scp|sftp|rsync)\\b[^;&|\\n]*entorno\\.php", nivel: "ask", motivo: "subida" },
+      { id: "navegador_claude", accion: "navegador", patron: ".", nivel: "silencio_trazado", agentes: ["claude"], motivo: "nav" },
+      { id: "navegador_antigravity", accion: "navegador", patron: ".", nivel: "silencio_trazado", agentes: ["antigravity"], motivo: "nav" },
+    ],
+  });
   it("deniega secretos, copiar entorno.php y SQL de escritura ejecutado", () => {
     expect(evaluarAccion({ tipo: "leer", fichero: "C:/Users/x/.claude/secretos/sesion.json" }, "claude", r).decision).toBe("deny");
     expect(evaluarAccion({ tipo: "terminal", comando: "cp entorno.php ../otro/" }, "claude", r).decision).toBe("deny");
@@ -306,5 +340,41 @@ describe("plugin", () => {
     expect(esPlugin({ CLAUDE_PLUGIN_ROOT: "/home/u/.claude/plugins/cache/context-pilot/0.8.0" })).toBe(true);
     expect(esPlugin({ CLAUDE_PLUGIN_ROOT: "/home/u/.claude/plugins/otro" })).toBe(false);
     expect(esPlugin({})).toBe(false);
+  });
+});
+
+describe("mensajes en inglés (idioma de la instalación)", () => {
+  const en = mezclar(REGLAS_POR_DEFECTO, { idioma: "en" });
+
+  it("la Policía da el motivo en inglés", () => {
+    const fichero = "C:/Users/x/.ssh/id_rsa";
+    const es = evaluarAccion({ tipo: "leer", fichero }, "claude", REGLAS_POR_DEFECTO);
+    const ing = evaluarAccion({ tipo: "leer", fichero }, "claude", reglasPorDefecto("en"));
+    expect(ing.decision).toBe("deny");
+    expect(ing.motivo).not.toBe(es.motivo);
+    expect(ing.motivo).not.toMatch(/[áéíóñ]/i);
+    const prot = evaluarAccion({ tipo: "editar", fichero: "C:/p/entorno.php" }, "claude", mezclar(en, { protegidos_globales: ["entorno.php"] }));
+    expect(prot.motivo).toMatch(/Protected file/);
+  });
+
+  it("el Médico avisa de la sesión larga en inglés y en español por defecto", () => {
+    const tokens = en.medico.sesion_aviso + 1;
+    expect(revisarSesion(tokens, { ...ESTADO_MEDICO_VACIO, dichos: [] }, en)?.mensaje).toMatch(/Long session/);
+    expect(revisarSesion(tokens, { ...ESTADO_MEDICO_VACIO, dichos: [] }, REGLAS_POR_DEFECTO)?.mensaje).toMatch(/Sesión larga/);
+  });
+
+  it("la configuración pendiente sale en inglés", () => {
+    const dir = tmp("cp-en-");
+    for (let i = 0; i < 16; i++) writeFileSync(join(dir, `f${i}.js`), "x");
+    const texto = textoPendientes(pendientesDe(dir, en), en);
+    expect(texto).toMatch(/PENDING SETUP/);
+    expect(texto).toMatch(/only with their OK/);
+    expect(texto).not.toMatch(/CONFIGURACIÓN PENDIENTE/);
+  });
+
+  it("los comentarios en inglés que narran historia también se detectan", () => {
+    expect(comentariosQueNarran("a.php", "// Added by request of sales\n$x = 1;", "")).toHaveLength(1);
+    expect(comentariosQueNarran("a.php", "// This used to be a loop\n", "")).toHaveLength(1);
+    expect(comentariosQueNarran("a.php", "// Computes the minimum cap\n", "")).toHaveLength(0);
   });
 });

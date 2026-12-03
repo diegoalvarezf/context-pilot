@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "fs";
 import { join } from "path";
-import { cargarReglas, pasoParaAgente, type Reglas } from "./reglas.js";
+import { cargarReglas, pasoParaAgente, tx, type Reglas } from "./reglas.js";
 import { contieneFrase, normalizar } from "./texto.js";
 
 // Guía: qué tipo de petición es, qué mapa del feature map aplica y a quién mandar cada parte.
@@ -95,10 +95,10 @@ export function lineaRuta(
   if (!c && !m) return null;
   const partes: string[] = [];
   if (c) partes.push(c.tipo);
-  if (m) partes.push(`mapa docs/feature_map/${m.fila.fichero}`);
+  if (m) partes.push(`${tx("mapa", "map", reglas)} docs/feature_map/${m.fila.fichero}`);
   const pasos = c ? c.ruta.map((p) => pasoParaAgente(p, agente, reglas)).join(" · ") : "";
   return {
-    texto: `Ruta: ${partes.join(" en ")}${pasos ? ` → ${pasos}` : ""}`,
+    texto: `${tx("Ruta", "Route", reglas)}: ${partes.join(tx(" en ", " in ", reglas))}${pasos ? ` → ${pasos}` : ""}`,
     tipo: c?.tipo,
     mapa: m?.fila.fichero,
   };

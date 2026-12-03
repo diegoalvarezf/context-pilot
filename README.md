@@ -177,7 +177,9 @@ subagent briefs, doctor), a skill on when to use the tools, a `feature-map` skil
 design, review) and `impact-reviewer` (Haiku, a cheap second look at a plan or a diff). The route sends each part
 of a task to one of them. Whatever a project lacks (feature map, CLAUDE.md, lessons, personal rules) is listed in its first session: the map is built, the rest is done with your OK. Your own `~/.context-pilot/reglas.json`, if any, still wins.
 
-Every hook runs through `npx`; with `npm i -g context-pilot` installed, it starts faster.
+Hooks run the copy of context-pilot already on disk (a global install or npx's cache) in-process, so the hook on
+every tool call costs about 0.2 s; only the very first call goes through `npx`. Messages come out in English or
+Spanish, after the system language (`"idioma": "en" | "es"` in `reglas.json` to force one).
 
 ### Is it working?
 
@@ -257,6 +259,7 @@ pnpm link -g ./packages/cli
 | `context-pilot trace` | What the hooks did and whether agents used their suggestions (`--since 7d`, `-p <project>`, `--follow`, `--json`) |
 | `context-pilot doctor [path]` | Checks install, hooks per agent, index and recent errors, and runs the prompt hook and an MCP handshake (`--skip-run`) |
 | `context-pilot on <event> --hook --agent <a>` | Hook entry point agents call (`prompt`, `search`, `edit`, `stop`, and for the orchestrator `session-start`, `pre`, `post`, `post-fallo`, `subagent-start`, `subagent-stop`); reads the agent's JSON on stdin |
+| `context-pilot restore <file> [n]` | List the copies made before each edit, or put copy `n` back (the current content is copied first) |
 | `context-pilot informe` | Orchestrator metrics from Claude Code transcripts, the trace and MCP usage by agent: context-pilot before the first search, subagent briefs, delegation, tokens, how often each rule spoke (`--since 7d`) |
 | `context-pilot init [path]` | Create `.context-pilot/config.json` |
 | `context-pilot index [path]` | Parse sources and mine git history (`--force` to rebuild) |
