@@ -210,15 +210,26 @@ function leerJson(f: string): Partial<Reglas> {
  * Las reglas efectivas: por defecto \u2190 equipo (`reglas_equipo` del fichero personal) \u2190 personales.
  * Nunca lanza: un fichero roto o ausente se ignora.
  */
+/** Instalado como plugin de Claude Code, los subagentes de la ruta son los que trae el plugin. */
+export const AGENTES_PLUGIN: PerfilAgente = { barato: "context-pilot:mecanico", medio: "context-pilot:desarrollo", caro: "context-pilot:dificil" };
+
+export function esPlugin(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.CONTEXT_PILOT_PLUGIN === "1" || /context-pilot/i.test(env.CLAUDE_PLUGIN_ROOT ?? "");
+}
+
+function defectoDelPlugin(): Partial<Reglas> {
+  return esPlugin() ? { agentes: { claude: AGENTES_PLUGIN } } : {};
+}
+
 export function cargarReglas(file = ficheroReglas()): Reglas {
   const propias = mtimeDe(file) >= 0 ? leerJson(file) : {};
   const equipo = propias.reglas_equipo ? propias.reglas_equipo.replace(/^~(?=[\\/])/, homedir()) : "";
-  const clave = `${file}|${mtimeDe(file)}|${equipo}|${equipo ? mtimeDe(equipo) : -1}`;
+  const clave = `${file}|${mtimeDe(file)}|${equipo}|${equipo ? mtimeDe(equipo) : -1}|${esPlugin()}`;
   if (cache && cache.clave === clave) return cache.reglas;
   const deEquipo = equipo && mtimeDe(equipo) >= 0 ? leerJson(equipo) : {};
   // El fichero del equipo no puede apuntar a otro fichero de equipo
   delete deEquipo.reglas_equipo;
-  const reglas = mezclar(mezclar(REGLAS_POR_DEFECTO, deEquipo), propias);
+  const reglas = mezclar(mezclar(mezclar(REGLAS_POR_DEFECTO, defectoDelPlugin()), deEquipo), propias);
   cache = { clave, reglas };
   return reglas;
 }

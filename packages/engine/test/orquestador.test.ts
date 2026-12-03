@@ -7,6 +7,9 @@ import {
   cargarReglas,
   clasificar,
   comentariosQueNarran,
+  contextoInicial,
+  esPlugin,
+  MAX_INICIO,
   ContextEngine,
   elegirMapa,
   ESTADO_MEDICO_VACIO,
@@ -239,5 +242,44 @@ describe("handoff: notas y rutas viejas", () => {
     const h = engine.addHandoffNote({ projectPath: join(home, "nueva", "p"), text: "subagente editó a.php", agent: "claude/desarrollo" });
     expect(h.summary).toBe("resumen");
     expect(h.notes?.[0].text).toBe("subagente editó a.php");
+  });
+});
+
+describe("inicio de sesión", () => {
+  it("carga el índice del mapa y las lecciones enteras si caben", () => {
+    const root = tmp("cp-ini-");
+    mkdirSync(join(root, "docs", "feature_map"), { recursive: true });
+    mkdirSync(join(root, "tasks"));
+    writeFileSync(join(root, "docs", "feature_map", "README.md"), "# Mapa\n\n| Func | Fichero | Nombres |\n|---|---|---|\n| Login | 01.md | entrar |\n");
+    writeFileSync(join(root, "tasks", "lessons.md"), "# Lecciones\n\n## Una (2026-01-01)\n- Regla: no hacer X.\n");
+    const i = contextoInicial(root)!;
+    expect(i.texto).toContain("| Login | 01.md | entrar |");
+    expect(i.texto).not.toContain("# Mapa");
+    expect(i.texto).toContain("no hacer X");
+    expect(i.ficheros).toHaveLength(2);
+  });
+
+  it("si las lecciones no caben, solo sus reglas y sin pasarse del límite", () => {
+    const root = tmp("cp-ini-");
+    mkdirSync(join(root, "tasks"));
+    const bloque = (n: number) => `## Lección ${n} (2026-01-01)\n- Contexto: ${"relleno ".repeat(150)}\n- Regla: regla ${n}.\n`;
+    writeFileSync(join(root, "tasks", "lessons.md"), Array.from({ length: 12 }, (_, n) => bloque(n)).join("\n"));
+    const i = contextoInicial(root)!;
+    expect(i.texto).toContain("- Lección 0 (2026-01-01): regla 0.");
+    expect(i.texto).not.toContain("relleno");
+    expect(i.texto.length).toBeLessThanOrEqual(MAX_INICIO);
+  });
+
+  it("sin mapa ni lecciones no dice nada", () => {
+    expect(contextoInicial(tmp("cp-ini-"))).toBeNull();
+  });
+});
+
+describe("plugin", () => {
+  it("se detecta por la variable del servidor o la raíz del plugin", () => {
+    expect(esPlugin({ CONTEXT_PILOT_PLUGIN: "1" })).toBe(true);
+    expect(esPlugin({ CLAUDE_PLUGIN_ROOT: "/home/u/.claude/plugins/cache/context-pilot/0.8.0" })).toBe(true);
+    expect(esPlugin({ CLAUDE_PLUGIN_ROOT: "/home/u/.claude/plugins/otro" })).toBe(false);
+    expect(esPlugin({})).toBe(false);
   });
 });

@@ -171,8 +171,13 @@ claude plugin marketplace add diegoalvarezf/context-pilot
 claude plugin install context-pilot@context-pilot
 ```
 
-The same hooks and MCP server, plus a skill on when to use the tools and an `impact-reviewer` agent on Haiku:
-a cheap second look at a plan or a diff.
+The full setup in one install: the MCP server, every hook of the orchestrator (session start, route, police,
+subagent briefs, doctor), a skill on when to use the tools, a `feature-map` skill, and four agents — `mecanico`
+(Haiku, searches and literal changes), `desarrollo` (Sonnet, bounded changes), `dificil` (Opus, unknown causes,
+design, review) and `impact-reviewer` (Haiku, a cheap second look at a plan or a diff). The route sends each part
+of a task to one of them. Your own `~/.context-pilot/reglas.json`, if any, still wins.
+
+Every hook runs through `npx`; with `npm i -g context-pilot` installed, it starts faster.
 
 ### Is it working?
 
@@ -251,7 +256,7 @@ pnpm link -g ./packages/cli
 | `context-pilot bench [path]` | Replay past commits to measure how often the map finds the edited files and the tokens it saves (`-n`, `-b`, `--expand`, `--tasks <file>` with other task texts, e.g. translated, `--negatives <file>` with prompts that aren't tasks, to check the hook stays silent, `--json`) |
 | `context-pilot trace` | What the hooks did and whether agents used their suggestions (`--since 7d`, `-p <project>`, `--follow`, `--json`) |
 | `context-pilot doctor [path]` | Checks install, hooks per agent, index and recent errors, and runs the prompt hook and an MCP handshake (`--skip-run`) |
-| `context-pilot on <event> --hook --agent <a>` | Hook entry point agents call (`prompt`, `search`, `edit`, `stop`, and for the orchestrator `pre`, `post`, `post-fallo`, `subagent-start`, `subagent-stop`); reads the agent's JSON on stdin |
+| `context-pilot on <event> --hook --agent <a>` | Hook entry point agents call (`prompt`, `search`, `edit`, `stop`, and for the orchestrator `session-start`, `pre`, `post`, `post-fallo`, `subagent-start`, `subagent-stop`); reads the agent's JSON on stdin |
 | `context-pilot informe` | Orchestrator metrics from Claude Code transcripts, the trace and MCP usage by agent: context-pilot before the first search, subagent briefs, delegation, tokens, how often each rule spoke (`--since 7d`) |
 | `context-pilot init [path]` | Create `.context-pilot/config.json` |
 | `context-pilot index [path]` | Parse sources and mine git history (`--force` to rebuild) |
@@ -292,7 +297,7 @@ rewrites (rebase, reset) and renames trigger a full re-mine automatically.
 - [x] Calibrate the `check` threshold with backtests (precision per score bucket)
 - [x] Ready-made hooks: git pre-commit and Claude Code Stop (`context-pilot hook install`)
 - [x] Proactive hint after each edit (Claude Code PostToolUse hook, `context-pilot hint`)
-- [x] Claude Code plugin: MCP server, hooks, skill and a Haiku `impact-reviewer` agent
+- [x] Claude Code plugin: MCP server, all orchestrator hooks, skills and agents (`mecanico`, `desarrollo`, `dificil`, `impact-reviewer`)
 - [x] Trace every hook call (`trace`, `trace --follow`) and how many suggestions agents used; `doctor`
 - [ ] Measure the effect on real agent sessions with a control group: same tasks with and without context-pilot (tokens, forgotten files, fix-up rounds)
 - [ ] Migration mode: plan large changes (e.g. PHP 7 → 8) in ordered batches of files that change together, each with its tests

@@ -36,3 +36,17 @@ Call these MCP tools yourself when planning:
 - A large token count in `outline` is a hint to read ranges, not the whole file.
 
 For large changes (migrations, framework upgrades, renames across the codebase), use `impact_of` to split the work into batches of files that change together and to order them, then validate each batch with its tests. The `impact-reviewer` agent can do this check cheaply before you finish a plan.
+
+## Orchestrator
+
+The plugin also steers the session, saying something only when it matters:
+
+- **At session start** it loads the feature map index (`docs/feature_map/README.md`) and the project's lessons (`tasks/lessons.md`). Use the map before searching; follow the lessons as rules. To create a map, use the `feature-map` skill.
+- **Route**: on a task it may add a `Ruta:` line with the task type, the map that applies and which subagent gets each part: `context-pilot:mecanico` (cheap searches and literal changes), `context-pilot:desarrollo` (bounded changes), `context-pilot:dificil` (unknown cause, design, review). For large tasks it may suggest a workflow, which only the user can start.
+- **Subagents** get a brief at start (project path, map, matching lessons, rules) and what they edited is noted in the handoff.
+- **Rules**: secrets, SQL that writes run against a database, environment files and protected files are denied or need asking; each file is backed up before editing; broken syntax after an edit comes back as an error to fix.
+- **Doctor**: long sessions, a file missing from the feature map, a failing command repeated, forgotten deploys and an unsaved handoff are said once.
+
+When you learn something from a user's correction, add it to `tasks/lessons.md` as `## title (date)` with a `- Regla:` line: it travels to future sessions and subagents.
+
+Rules live in `~/.context-pilot/reglas.json` (optional; see `docs/reglas.ejemplo.json` in the repo). Without it, generic defaults apply.

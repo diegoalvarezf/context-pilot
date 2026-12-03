@@ -4,6 +4,7 @@ import { isAbsolute, resolve } from "path";
 import {
   aplicarAlias,
   componerBrief,
+  contextoInicial,
   ContextEngine,
   esRutaVieja,
   filtrarDichos,
@@ -53,6 +54,15 @@ export function raizDe(desde: string | null): string | null {
   } finally {
     engine?.close();
   }
+}
+
+/** Inicio de sesión: índice del feature map y lecciones del proyecto. */
+function sesionInicio(e: Entrada, agente: string): Decision {
+  const root = raizDe(e.cwd);
+  if (!root) return { dicho: false, motivo: "sin proyecto" };
+  const i = contextoInicial(root);
+  if (!i) return { dicho: false, motivo: "sin mapa ni lecciones", proyecto: root };
+  return { stdout: contexto(agente, "session-start", i.texto), dicho: true, motivo: "inicio", ficheros: i.ficheros, proyecto: root };
 }
 
 /** Inicio de subagente: el brief con el encargo que le dio el principal. */
@@ -105,6 +115,7 @@ export async function responderOrquestador(evento: EventoOrq, raw: string, agent
   if (EVENTOS_LIGEROS.includes(evento)) return responderLigero(evento, raw, agente);
   const e = leerEntrada(raw);
   const estado = cargarEstado(e.sesion);
+  if (evento === "session-start") return sesionInicio(e, agente);
   const d = evento === "subagent-start" ? subagenteInicio(e, agente, estado) : subagenteFin(e, agente);
   guardarEstado(e.sesion, estado);
   return d;

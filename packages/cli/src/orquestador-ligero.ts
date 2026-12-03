@@ -18,8 +18,8 @@ import {
 // Parte ligera del orquestador: Policía (pre) y Médico (post). Corre en cada llamada a herramienta, así que
 // no carga el motor (SQLite, tree-sitter): solo reglas, regex y ficheros.
 
-export type EventoOrq = "pre" | "post" | "post-fallo" | "subagent-start" | "subagent-stop";
-export const EVENTOS_ORQ: EventoOrq[] = ["pre", "post", "post-fallo", "subagent-start", "subagent-stop"];
+export type EventoOrq = "pre" | "post" | "post-fallo" | "subagent-start" | "subagent-stop" | "session-start";
+export const EVENTOS_ORQ: EventoOrq[] = ["pre", "post", "post-fallo", "subagent-start", "subagent-stop", "session-start"];
 export const EVENTOS_LIGEROS: EventoOrq[] = ["pre", "post", "post-fallo"];
 
 /** Lo que el orquestador dejó en la traza: qué regla habló o calló y por qué */
@@ -134,6 +134,7 @@ export const EVENTO_CLAUDE: Record<EventoOrq, string> = {
   "post-fallo": "PostToolUseFailure",
   "subagent-start": "SubagentStart",
   "subagent-stop": "SubagentStop",
+  "session-start": "SessionStart",
 };
 
 export const contexto = (agente: string, evento: EventoOrq, texto: string): string =>

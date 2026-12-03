@@ -1,17 +1,46 @@
 {
   "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "npx -y context-pilot@0.8.0 on session-start --hook --agent claude",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
     "UserPromptSubmit": [
       {
         "hooks": [
-          { "type": "command", "command": "npx -y context-pilot@0.7.4 on prompt --hook --agent claude", "timeout": 60 }
+          {
+            "type": "command",
+            "command": "npx -y context-pilot@0.8.0 on prompt --hook --agent claude",
+            "timeout": 60
+          }
         ]
       }
     ],
     "PreToolUse": [
       {
+        "matcher": "Agent|Task|Edit|Write|MultiEdit|NotebookEdit|Bash|PowerShell|Read|Grep|Glob",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "npx -y context-pilot@0.8.0 on pre --hook --agent claude",
+            "timeout": 30
+          }
+        ]
+      },
+      {
         "matcher": "Grep",
         "hooks": [
-          { "type": "command", "command": "npx -y context-pilot@0.7.4 on search --hook --agent claude", "timeout": 60 }
+          {
+            "type": "command",
+            "command": "npx -y context-pilot@0.8.0 on search --hook --agent claude",
+            "timeout": 60
+          }
         ]
       }
     ],
@@ -19,14 +48,66 @@
       {
         "matcher": "Edit|Write|MultiEdit|NotebookEdit",
         "hooks": [
-          { "type": "command", "command": "npx -y context-pilot@0.7.4 on edit --hook --agent claude", "timeout": 60 }
+          {
+            "type": "command",
+            "command": "npx -y context-pilot@0.8.0 on edit --hook --agent claude",
+            "timeout": 60
+          }
+        ]
+      },
+      {
+        "matcher": "Bash|PowerShell|mcp__plugin_context-pilot_context-pilot__handoff",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "npx -y context-pilot@0.8.0 on post --hook --agent claude",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "npx -y context-pilot@0.8.0 on post-fallo --hook --agent claude",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "npx -y context-pilot@0.8.0 on subagent-start --hook --agent claude",
+            "timeout": 60
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "npx -y context-pilot@0.8.0 on subagent-stop --hook --agent claude",
+            "timeout": 60
+          }
         ]
       }
     ],
     "Stop": [
       {
         "hooks": [
-          { "type": "command", "command": "npx -y context-pilot@0.7.4 on stop --hook --agent claude", "timeout": 60 }
+          {
+            "type": "command",
+            "command": "npx -y context-pilot@0.8.0 on stop --hook --agent claude",
+            "timeout": 60
+          }
         ]
       }
     ]

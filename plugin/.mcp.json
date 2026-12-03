@@ -2,7 +2,15 @@
   "mcpServers": {
     "context-pilot": {
       "command": "npx",
-      "args": ["-y", "context-pilot@0.7.4", "serve", "${CLAUDE_PROJECT_DIR}"]
+      "args": [
+        "-y",
+        "context-pilot@0.8.0",
+        "serve",
+        "${CLAUDE_PROJECT_DIR}"
+      ],
+      "env": {
+        "CONTEXT_PILOT_PLUGIN": "1"
+      }
     }
   }
 }

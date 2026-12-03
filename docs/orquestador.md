@@ -30,6 +30,7 @@ Every hook call that speaks, fails or matches a rule leaves a line in `~/.contex
 
 | Need | Claude Code hook | MCP tool (Antigravity, subagents, manual) |
 |---|---|---|
+| Feature map index and project lessons at session start (only the rule of each lesson when the file is too long) | `on session-start` | `pilot`, `brief` |
 | State between sessions and agents | `on prompt` (handoff header) | `handoff` get / set / `nota` |
 | Route for the task: type, feature map, which agent gets each part | `on prompt` (a `Ruta:` line) | `pilot` |
 | Brief for a subagent: right project path, map, matching lessons, hard rules | `on pre` (Agent/Task keeps the assignment) → `on subagent-start` (`additionalContext`) | `brief` |
