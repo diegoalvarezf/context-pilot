@@ -102,7 +102,7 @@ function recordTelemetry(
 export function createServer(engine: IContextEngine, projectPath: string): McpServer {
   const server = new McpServer({
     name: "context-pilot",
-    version: "0.8.0",
+    version: "0.9.0",
   });
   server.server.oninitialized = () => {
     currentAgent = agentFromClient(server.server.getClientVersion()?.name);
