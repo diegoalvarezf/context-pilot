@@ -51,6 +51,8 @@ export interface ReglasMedico {
   bucle: Nivel;
   deploy_olvidado: Nivel;
   mapa_pendiente: Nivel;
+  /** Sesión de incidencia con código cambiado y ningún runbook casado: se sugiere crear o actualizar uno (`apagado` para no hacerlo) */
+  runbook_pendiente?: Nivel;
   /** Proyecto sin feature map al abrir sesión: se encarga crearlo (`apagado` para no hacerlo) */
   mapa_ausente?: Nivel;
   /** Proyecto sin CLAUDE.md / AGENTS.md: se propone crearlo */
@@ -205,6 +207,7 @@ export function reglasPorDefecto(idioma: Idioma = "es"): Reglas {
       sesion_larga: "bloqueo_unico",
       mapa_pendiente: "bloqueo_unico",
       mapa_ausente: "aviso",
+      runbook_pendiente: "aviso",
       bucle: "silencio_trazado",
       deploy_olvidado: "silencio_trazado",
       handoff_sin_guardar: "silencio_trazado",

@@ -57,7 +57,7 @@ The layers apply as defaults ← team ← personal, so the team sets what is com
 - `agentes`: the cheap / medium / expensive / reviewer subagent or model for each AI tool (`barato`, `medio`, `caro`, `revisor`). `revisor` is optional: a profile without it falls back to `caro`. As a plugin, the route uses the plugin's agents (`context-pilot:mecanico`…).
 - `guia`: task types, the words that give them away and their route. By default `incidencia`, `cambio` and `grande` end with a `revisor` step: cross-review of the diff unless trivial (logic, SQL, permissions, several files), with the code and without the author's conclusion; if it finds failures, they go back to the agent that made the change (max. 2 rounds). The default `brief` also tells any subagent that reviews a diff to report real failures with file:line, reason and fix. A `guia` or `brief` in your own rules replaces the default one, so copy that step if you want to keep it.
 - `policia`: regex rules with a level (`deny`, `ask`, `aviso`, `silencio_trazado`, `apagado`), optionally per agent.
-- `medico`: thresholds and the level of each Doctor rule.
+- `medico`: thresholds and the level of each Doctor rule. `runbook_pendiente` (default `aviso`, `apagado` to turn it off): when a session had an incident-type request, code was edited and no runbook matched, the stop hook suggests once to create or update one with `/runbook`.
 - `bases_datos`: databases whose qualified tables (`db.table`) are looked up across projects.
 - `idioma`: `es`, `en` or `auto` (the system language). Defaults (task words, messages, brief rules) follow it;
   task words are matched in both languages.

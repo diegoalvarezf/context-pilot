@@ -491,3 +491,43 @@ describe("agente revisor", () => {
     expect(existsSync(join(dir, "impact-reviewer.md"))).toBe(false);
   });
 });
+
+describe("médico: runbook pendiente al cerrar", () => {
+  const edita = (e: ReturnType<typeof structuredClone<typeof ESTADO_MEDICO_VACIO>>, f: string) =>
+    registrar(e, { herramienta: "Edit", entrada: { file_path: f }, salida: "", fallo: false, cwd: null }, REGLAS_POR_DEFECTO);
+  const pendiente = (e: typeof ESTADO_MEDICO_VACIO, r: Reglas = REGLAS_POR_DEFECTO) => revisarCierre(e, r).filter((h) => h.regla === "runbook_pendiente");
+  it("sugiere un runbook si hubo incidencia, se cambió código y ninguno casó", () => {
+    const e = structuredClone(ESTADO_MEDICO_VACIO);
+    e.incidencia = true;
+    edita(e, join(tmp("cp-rb-"), "a.php"));
+    const h = pendiente(e);
+    expect(h).toHaveLength(1);
+    expect(h[0].nivel).toBe("aviso");
+    expect(h[0].texto).toMatch(/\/runbook/);
+    expect(pendiente(e, reglasPorDefecto("en"))[0].texto).toMatch(/create or update a runbook with \/runbook/);
+  });
+  it("se dice una vez", () => {
+    const e = structuredClone(ESTADO_MEDICO_VACIO);
+    e.incidencia = true;
+    edita(e, join(tmp("cp-rb-"), "a.php"));
+    expect(filtrarDichos(e, revisarCierre(e, REGLAS_POR_DEFECTO)).some((h) => h.regla === "runbook_pendiente")).toBe(true);
+    expect(filtrarDichos(e, revisarCierre(e, REGLAS_POR_DEFECTO)).some((h) => h.regla === "runbook_pendiente")).toBe(false);
+  });
+  it("calla si casó un runbook, si no hubo incidencia, si no se cambió código o si se apaga", () => {
+    const base = () => {
+      const e = structuredClone(ESTADO_MEDICO_VACIO);
+      e.incidencia = true;
+      edita(e, join(tmp("cp-rb-"), "a.php"));
+      return e;
+    };
+    expect(pendiente({ ...base(), runbookCasado: true })).toHaveLength(0);
+    expect(pendiente({ ...base(), incidencia: false })).toHaveLength(0);
+    const sinCodigo = structuredClone(ESTADO_MEDICO_VACIO);
+    sinCodigo.incidencia = true;
+    expect(pendiente(sinCodigo)).toHaveLength(0);
+    expect(pendiente(base(), mezclar(REGLAS_POR_DEFECTO, { medico: { ...REGLAS_POR_DEFECTO.medico, runbook_pendiente: "apagado" } }))).toHaveLength(0);
+    const conRunbook = base();
+    edita(conRunbook, join(tmp("cp-rb-"), "docs", "runbooks", "sso.md"));
+    expect(pendiente(conRunbook)).toHaveLength(0);
+  });
+});

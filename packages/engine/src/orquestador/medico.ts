@@ -17,19 +17,23 @@ export interface EstadoMedico {
   /** Claves de lo que ya se dijo (regla:objeto) */
   dichos: string[];
   sesionBloqueada?: boolean;
+  /** Algún mensaje de la sesión se clasificó como incidencia */
+  incidencia?: boolean;
+  /** Algún runbook casó con un mensaje de la sesión */
+  runbookCasado?: boolean;
 }
 
 export const ESTADO_MEDICO_VACIO: EstadoMedico = { fallos: {}, sinDeploy: {}, mapaPendiente: [], editados: [], handoffGuardado: false, dichos: [] };
 
 export interface Hallazgo {
-  regla: "sintaxis" | "deploy_olvidado" | "mapa_pendiente" | "bucle" | "handoff_sin_guardar" | "sesion_larga";
+  regla: "sintaxis" | "deploy_olvidado" | "mapa_pendiente" | "bucle" | "handoff_sin_guardar" | "runbook_pendiente" | "sesion_larga";
   nivel: Nivel;
   texto: string;
   /** Para decir cada cosa una vez */
   clave: string;
 }
 
-const PRIORIDAD: Hallazgo["regla"][] = ["sintaxis", "deploy_olvidado", "mapa_pendiente", "bucle", "handoff_sin_guardar", "sesion_larga"];
+const PRIORIDAD: Hallazgo["regla"][] = ["sintaxis", "deploy_olvidado", "mapa_pendiente", "bucle", "handoff_sin_guardar", "runbook_pendiente", "sesion_larga"];
 
 // ---------- Sesión larga ----------
 
@@ -283,6 +287,21 @@ export function revisarCierre(estado: EstadoMedico, reglas: Reglas = cargarRegla
       texto: tx(
         "Hay cambios en esta sesión y no se ha guardado el handoff: guárdalo (context-pilot handoff, action set) con resumen, ficheros y pendientes.",
         "There are changes in this session and the handoff has not been saved: save it (context-pilot handoff, action set) with summary, files and pending steps.",
+        reglas
+      ),
+    });
+  }
+
+  // Incidencia arreglada con código y sin runbook que casara: se sugiere dejar escrito cómo se resolvió, una vez
+  const escribioRunbook = estado.editados.some((f) => /[\\/]runbooks[\\/][^\\/]+\.md$/i.test(f));
+  if (m.runbook_pendiente !== "apagado" && estado.incidencia && !estado.runbookCasado && !escribioRunbook && estado.editados.some(esCodigo)) {
+    out.push({
+      regla: "runbook_pendiente",
+      nivel: m.runbook_pendiente ?? "aviso",
+      clave: "runbook:pendiente",
+      texto: tx(
+        "Esta sesión arregló una incidencia y ningún runbook casó. Si puede repetirse o costó más de un intento, crea o actualiza un runbook con /runbook; si no, ignóralo.",
+        "This session fixed an incident and no runbook matched. If it can happen again or took more than one attempt, create or update a runbook with /runbook; otherwise ignore this.",
         reglas
       ),
     });

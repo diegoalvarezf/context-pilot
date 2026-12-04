@@ -4,6 +4,7 @@ import { isAbsolute, resolve } from "path";
 import {
   aplicarAlias,
   cargarReglas,
+  clasificar,
   componerBrief,
   contarCodigo,
   MIN_FICHEROS_MAPA,
@@ -193,7 +194,10 @@ export function extraPrompt(raw: string, root: string | null, agente: string, es
     for (const rb of lineasRunbook(userWords(e.prompt), root ?? undefined)) {
       out.contexto.push(rb.texto);
       out.motivos.push(`runbook:${rb.ruta}`);
+      estado.medico.runbookCasado = true;
     }
+    // Al cerrar, el Médico sugiere un runbook si hubo incidencia y ninguno casó
+    if (clasificar(userWords(e.prompt))?.tipo === "incidencia") estado.medico.incidencia = true;
   }
   if (root && esRutaVieja(e.cwd ?? root)) {
     out.contexto.push(

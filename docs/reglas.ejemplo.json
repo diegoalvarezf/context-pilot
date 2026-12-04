@@ -192,6 +192,7 @@
     "fallos_seguidos": 3,
     "sesion_larga": "bloqueo_unico",
     "mapa_pendiente": "bloqueo_unico",
+    "runbook_pendiente": "aviso",
     "bucle": "silencio_trazado",
     "deploy_olvidado": "silencio_trazado",
     "handoff_sin_guardar": "silencio_trazado"
