@@ -121,6 +121,49 @@ describe("on post / post-fallo / stop: médico", () => {
   });
 });
 
+describe("on prompt / post / stop: runbook pendiente", () => {
+  const edita = (session: string) => on("post", { session_id: session, cwd: root, tool_name: "Edit", tool_input: { file_path: join(root, "modules", "a.php") }, tool_response: {} });
+  const handoff = (session: string) =>
+    on("post", { session_id: session, cwd: root, tool_name: "mcp__context-pilot__handoff", tool_input: { action: "set", summary: "x" }, tool_response: {} });
+  it("la incidencia pedida, el arreglo y el cierre con handoff sugieren un runbook, una vez", () => {
+    const session = `r${++n}-${run}`;
+    on("prompt", { session_id: session, cwd: root, prompt: "el listado da error al filtrar por fecha" });
+    edita(session);
+    // Aún sin señal de cierre: callado sobre el runbook
+    expect(on("stop", { session_id: session, cwd: root, stop_hook_active: false }).json?.reason ?? "").not.toMatch(/runbook/);
+    handoff(session);
+    const stop = on("stop", { session_id: session, cwd: root, stop_hook_active: false });
+    expect(stop.json?.decision).toBe("block");
+    expect(stop.json?.reason).toMatch(/create or update a runbook|crea o actualiza un runbook/);
+    expect(on("stop", { session_id: session, cwd: root, stop_hook_active: false }).json?.reason ?? "").not.toMatch(/runbook/);
+  });
+  it("sin petición de incidencia no se sugiere", () => {
+    const session = `r${++n}-${run}`;
+    on("prompt", { session_id: session, cwd: root, prompt: "añade una columna al listado" });
+    edita(session);
+    handoff(session);
+    expect(on("stop", { session_id: session, cwd: root, stop_hook_active: false }).json?.reason ?? "").not.toMatch(/runbook/);
+  });
+});
+
+describe("on pre: el revisor es de solo lectura", () => {
+  const bash = (agentType: string | null, command: string, tool = "Bash") =>
+    on("pre", { session_id: `v${++n}-${run}`, cwd: root, tool_name: tool, tool_input: { command, file_path: join(root, "modules", "a.php") }, ...(agentType ? { agent_id: "a1", agent_type: agentType } : {}) });
+  it("deniega comandos que escriben y ediciones del revisor del plugin", () => {
+    const sed = bash("context-pilot:revisor", "sed -i 's/a/b/' modules/a.php");
+    expect(sed.json?.hookSpecificOutput?.permissionDecision).toBe("deny");
+    expect(sed.json?.hookSpecificOutput?.permissionDecisionReason).toMatch(/solo lectura|read-only/);
+    expect(bash("context-pilot:revisor", "git commit -m x").json?.hookSpecificOutput?.permissionDecision).toBe("deny");
+    expect(bash("context-pilot:revisor", "", "Edit").json?.hookSpecificOutput?.permissionDecision).toBe("deny");
+  });
+  it("deja pasar la lectura del revisor y la escritura de otros agentes", () => {
+    expect(bash("context-pilot:revisor", "git diff --cached").stdout).toBe("");
+    expect(bash("context-pilot:revisor", "php -l modules/a.php 2>&1").stdout).toBe("");
+    expect(bash("desarrollo", "sed -i 's/a/b/' modules/a.php").stdout).toBe("");
+    expect(bash(null, "sed -i 's/a/b/' modules/a.php").stdout).toBe("");
+  });
+});
+
 describe("informe", () => {
   it("cuenta context-pilot antes de buscar, delegación y briefs", () => {
     const linea = (content: unknown[]) => JSON.stringify({ type: "assistant", timestamp: "2026-12-03T10:00:00Z", message: { content, usage: { input_tokens: 10, output_tokens: 5 } } });

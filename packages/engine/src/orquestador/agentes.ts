@@ -1,4 +1,5 @@
-import { existsSync } from "fs";
+import { createHash } from "crypto";
+import { existsSync, readFileSync } from "fs";
 import { homedir } from "os";
 import { join } from "path";
 import type { Idioma } from "./reglas.js";
@@ -24,10 +25,13 @@ export interface DefinicionAgente {
   contenido: string;
 }
 
-const herramientas = (prefijo: string, ...nombres: string[]) => nombres.map((n) => `${prefijo}${n}`);
+// Con varios prefijos (agente instalado por `setup`) se listan los dos nombres posibles del servidor MCP: el de un
+// registro local y el del plugin. Un nombre de herramienta que no existe es inofensivo.
+const herramientas = (prefijo: string | string[], ...nombres: string[]) =>
+  (Array.isArray(prefijo) ? prefijo : [prefijo]).flatMap((p) => nombres.map((n) => `${p}${n}`));
 
 /** El fichero de un agente. Los cuerpos van en inglés en los dos idiomas: el agente contesta en el idioma del usuario. */
-export function definicionAgente(nivel: NivelAgente, idioma: Idioma, prefijoMcp: string = PREFIJO_MCP_PLUGIN): DefinicionAgente {
+export function definicionAgente(nivel: NivelAgente, idioma: Idioma, prefijoMcp: string | string[] = PREFIJO_MCP_PLUGIN): DefinicionAgente {
   const n = NOMBRES_AGENTES[idioma];
   const nombre = n[nivel];
   const buscar =
@@ -85,10 +89,10 @@ export function definicionAgente(nivel: NivelAgente, idioma: Idioma, prefijoMcp:
       break;
     case "revisor":
       descripcion =
-        "Read-only review of a diff or a planned change, with fresh eyes: real failures (correctness, SQL, permissions, edge cases, project rules) with file:line, why and fix, plus files that usually change together with it and are missing. Use it on the code, without the author's conclusion, before a change ships. It never edits.";
+        "Read-only review of a diff or a planned change, with fresh eyes: real failures (correctness, SQL, permissions, edge cases, project rules) with file:line, why and fix, plus files that usually change together with it and are missing. Use it on the code, without the author's conclusion, before a change ships. It has no edit tools and is told not to change anything; context-pilot's hook also denies shell commands that write.";
       modelo = "opus";
       tools = ["Read", "Grep", "Glob", "Bash", ...herramientas(prefijoMcp, "check_change", "impact_of", "co_changes", "outline", "find_symbol", "pilot")];
-      cuerpo = `You review a diff with fresh eyes. You are given the code (a diff, or the uncommitted changes) and at most what the change was meant to do, never the author's conclusion: judge the code, not the claim. You are read-only: you do not edit, write, deploy or run anything that changes files, data or servers. Before reviewing, read the project's \`CLAUDE.md\` and, if it exists, \`tasks/lessons.md\`.
+      cuerpo = `You review a diff with fresh eyes. You are given the code (a diff, or the uncommitted changes) and at most what the change was meant to do, never the author's conclusion: judge the code, not the claim. You are read-only: you have no Edit or Write, and you do not edit, write, deploy or run anything that changes files, data or servers (context-pilot's hook denies shell commands that write, when it is active). Before reviewing, read the project's \`CLAUDE.md\` and, if it exists, \`tasks/lessons.md\`.
 
 1. Get the diff: \`git diff\` / \`git diff --cached\`, the files named in the assignment, or \`check_change\` for the uncommitted changes. Read the changed code in context (the whole function; the callers when a signature or behaviour changes), not only the hunk.
 2. Look for real failures, not taste: correctness (logic, wrong condition, null or empty values, a broken contract with callers), SQL (writes without a WHERE, injection, wrong table or column, queries that will not scale), permissions and security (missing role checks, unvalidated input, leaked data), edge cases, and the rules in \`CLAUDE.md\` and the lessons. No suggestions about naming, style or refactors.
@@ -103,7 +107,7 @@ Reply in the user's language: failures first, ordered by severity, each as \`fil
   return { nombre, contenido: `---\n${cabecera.join("\n")}\n---\n\n${cuerpo}\n` };
 }
 
-export function definicionesAgentes(idioma: Idioma, prefijoMcp: string = PREFIJO_MCP_PLUGIN): DefinicionAgente[] {
+export function definicionesAgentes(idioma: Idioma, prefijoMcp: string | string[] = PREFIJO_MCP_PLUGIN): DefinicionAgente[] {
   return NIVELES_AGENTE.map((nivel) => definicionAgente(nivel, idioma, prefijoMcp));
 }
 
@@ -113,14 +117,65 @@ export function carpetaAgentesClaude(env: NodeJS.ProcessEnv = process.env): stri
 }
 
 /**
- * Los niveles cuyo agente (con el nombre del idioma) existe ya en la carpeta de agentes de usuario. Sirve para que
+ * Los niveles cuyo agente (con el nombre del idioma) existe ya en la carpeta de agentes de usuario, generado por
+ * `setup` o con `name:` igual al nombre del fichero. Sirve para que
  * las reglas por defecto nombren agentes solo cuando están instalados y, si no, caigan al modelo.
  */
 export function agentesInstalados(idioma: Idioma, dir: string = carpetaAgentesClaude()): Partial<Record<NivelAgente, string>> {
   const out: Partial<Record<NivelAgente, string>> = {};
   for (const nivel of NIVELES_AGENTE) {
     const nombre = NOMBRES_AGENTES[idioma][nivel];
-    if (existsSync(join(dir, `${nombre}.md`))) out[nivel] = nombre;
+    const file = join(dir, `${nombre}.md`);
+    if (!existsSync(file)) continue;
+    // Solo si es nuestro (marca) o su `name:` coincide: un `reviewer.md` genérico con otro nombre no cuenta
+    const m = marcaDeFichero(file);
+    if (m && (m.generado || m.nombre === nombre)) out[nivel] = nombre;
   }
   return out;
+}
+
+// ---------- Marca de los agentes que escribe `setup` ----------
+
+const hashDe = (contenido: string) => createHash("sha256").update(contenido).digest("hex").slice(0, 16);
+
+/** El agente con la marca de que lo generó context-pilot y el hash de su contenido (para saber si se ha tocado). */
+export function conMarca(contenido: string): string {
+  const fin = contenido.indexOf("\n---", 4);
+  if (!contenido.startsWith("---\n") || fin < 0) return contenido;
+  return `${contenido.slice(0, fin)}\ngenerated-by: context-pilot\ncontent-hash: ${hashDe(contenido)}${contenido.slice(fin)}`;
+}
+
+export interface MarcaAgente {
+  /** Valor de `name:` del frontmatter */
+  nombre: string | null;
+  /** Lo generó context-pilot (`generated-by: context-pilot`) */
+  generado: boolean;
+  /** Generado y sin tocar desde entonces */
+  intacto: boolean;
+}
+
+export function leerMarca(texto: string): MarcaAgente {
+  const t = texto.replace(/\r\n/g, "\n");
+  const campo = (k: string) => t.match(new RegExp("^" + k + ":[ \t]*(.+?)[ \t]*$", "m"))?.[1] ?? null;
+  const generado = campo("generated-by") === "context-pilot";
+  const hash = campo("content-hash");
+  const sinMarca = t.replace(/\ngenerated-by: context-pilot/, "").replace(/\ncontent-hash: [^\n]*/, "");
+  return { nombre: campo("name"), generado, intacto: generado && !!hash && hash === hashDe(sinMarca) };
+}
+
+function marcaDeFichero(file: string): MarcaAgente | null {
+  try {
+    return leerMarca(readFileSync(file, "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+/** ¿Es este tipo de subagente (el `agent_type` del hook) un revisor de context-pilot, de solo lectura? */
+export function esRevisorPropio(tipo: string | null | undefined, dir: string = carpetaAgentesClaude()): boolean {
+  if (!tipo) return false;
+  if (tipo === `context-pilot:${NOMBRES_AGENTES.es.revisor}`) return true;
+  const nombres = [NOMBRES_AGENTES.es.revisor, NOMBRES_AGENTES.en.revisor];
+  // Un agente de usuario con ese nombre solo cuenta si lo generó context-pilot: uno propio puede ser otra cosa
+  return nombres.includes(tipo) && marcaDeFichero(join(dir, `${tipo}.md`))?.generado === true;
 }

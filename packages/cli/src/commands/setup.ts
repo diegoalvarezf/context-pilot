@@ -1,16 +1,20 @@
 import { Command } from "commander";
 import { spawnSync } from "child_process";
-import { resolve } from "path";
+import { dirname, resolve } from "path";
 import chalk from "chalk";
 import ora from "ora";
 import {
   cargarReglas,
   carpetaAgentesClaude,
+  conMarca,
   ContextEngine,
   crearProyectosMd,
   definicionesAgentes,
+  ficheroReglas,
   gitHooksDir,
+  leerMarca,
   PREFIJO_MCP_LOCAL,
+  PREFIJO_MCP_PLUGIN,
   type Idioma,
 } from "context-pilot-engine";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
@@ -46,21 +50,51 @@ export function detectAgents(root: string): Agent[] {
 
 /**
  * Writes the four Claude Code agents (cheap, medium, expensive, reviewer) into the user's agents folder, named after
- * the language (mecanico/desarrollo/dificil/revisor or scout/builder/expert/reviewer). A file that already exists is
- * never overwritten: it may be the user's own.
+ * the language (mecanico/desarrollo/dificil/revisor or scout/builder/expert/reviewer). Each file carries a
+ * `generated-by` mark and a hash of its content: a file we generated and nobody touched is updated when the
+ * definition changes; any other existing file is kept, because it may be the user's own.
  */
-export function installAgents(idioma: Idioma, dir: string = carpetaAgentesClaude()): { written: string[]; kept: string[] } {
+export function installAgents(idioma: Idioma, dir: string = carpetaAgentesClaude()): { written: string[]; updated: string[]; kept: string[] } {
   const written: string[] = [];
+  const updated: string[] = [];
   const kept: string[] = [];
   mkdirSync(dir, { recursive: true });
-  for (const d of definicionesAgentes(idioma, PREFIJO_MCP_LOCAL)) {
+  // Both server names: the one of a local registration and the one of the plugin
+  for (const d of definicionesAgentes(idioma, [PREFIJO_MCP_LOCAL, PREFIJO_MCP_PLUGIN])) {
     const file = join(dir, `${d.nombre}.md`);
+    const nuevo = conMarca(d.contenido);
     if (!existsSync(file)) {
-      writeFileSync(file, d.contenido);
+      writeFileSync(file, nuevo);
       written.push(d.nombre);
-    } else if (readFileSync(file, "utf8") !== d.contenido) kept.push(d.nombre);
+      continue;
+    }
+    const actual = readFileSync(file, "utf8");
+    if (actual === nuevo) continue;
+    if (leerMarca(actual).intacto) {
+      writeFileSync(file, nuevo);
+      updated.push(d.nombre);
+    } else kept.push(d.nombre);
   }
-  return { written, kept };
+  return { written, updated, kept };
+}
+
+/**
+ * Pins the language the agent names were written for in reglas.json (when it is missing or `auto`), so the hooks
+ * resolve the same names later. Returns true when it wrote the file.
+ */
+export function pinLanguage(idioma: Idioma, file: string = ficheroReglas()): boolean {
+  let json: Record<string, unknown> = {};
+  if (existsSync(file)) {
+    try {
+      json = JSON.parse(readFileSync(file, "utf8").replace(/^\uFEFF/, "")) as Record<string, unknown>;
+    } catch {
+      return false;
+    }
+  }
+  if (json.idioma === "es" || json.idioma === "en") return false;
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, JSON.stringify({ ...json, idioma }, null, 2) + "\n");
+  return true;
 }
 
 /** Registers the MCP server with Claude Code for this project (local scope). Replaces an older entry. */
@@ -130,9 +164,15 @@ export const setupCommand = new Command("setup")
 
     if (agents.includes("claude") && options.agents) {
       try {
-        const r = installAgents(cargarReglas().idioma === "en" ? "en" : "es");
+        const idioma: Idioma = cargarReglas().idioma === "en" ? "en" : "es";
+        const r = installAgents(idioma);
         if (r.written.length) console.log(chalk.green("Installed") + ` Claude Code agents: ${r.written.join(", ")} (${carpetaAgentesClaude()})`);
+        if (r.updated.length) console.log(chalk.green("Updated") + ` Claude Code agents: ${r.updated.join(", ")}`);
         if (r.kept.length) console.log(chalk.dim(`Kept your own versions of: ${r.kept.join(", ")}`));
+        if (pinLanguage(idioma)) console.log(chalk.dim(`Language fixed to "${idioma}" in ${ficheroReglas()} so the hooks use the same agent names.`));
+        console.log(
+          chalk.dim("The agents are global, but the context-pilot MCP tools they list are registered per project (or by the plugin): outside those they work without them.")
+        );
       } catch (e) {
         console.log(chalk.yellow(`Could not install the agents: ${(e as Error).message}`));
       }

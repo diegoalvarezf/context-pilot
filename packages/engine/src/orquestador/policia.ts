@@ -260,3 +260,44 @@ export function avisoComentarios(fichero: string, hallazgos: string[], reglas: R
     )
   );
 }
+
+// ---------- Subagente de solo lectura (revisor) ----------
+
+const PRIMERA_PALABRA_ESCRIBE =
+  /^(rm|mv|cp|mkdir|rmdir|touch|chmod|chown|ln|tee|truncate|dd|del|erase|rd|ren|move|copy|xcopy|robocopy|set-content|add-content|out-file|remove-item|new-item|move-item|copy-item|rename-item|scp|sftp|ssh|rsync)$/i;
+const SUBCOMANDO_ESCRIBE: Record<string, RegExp> = {
+  git: /^(commit|push|pull|checkout|switch|reset|add|merge|rebase|stash|clean|restore|apply|am|cherry-pick|revert|rm|mv|tag|branch|worktree|submodule|config)$/i,
+  npm: /^(i|install|ci|add|remove|rm|uninstall|update|up|publish|link|run-script)$/i,
+  pnpm: /^(i|install|add|remove|rm|uninstall|update|up|publish|link|import)$/i,
+  yarn: /^(install|add|remove|upgrade|publish|link)$/i,
+  composer: /^(install|update|require|remove)$/i,
+  pip: /^(install|uninstall)$/i,
+};
+
+/**
+ * ¿Escribe este comando de terminal (redirecciones, sed -i, rm, git commit, instalar, subir a un servidor…)?
+ * Es una red de seguridad para el revisor, no un análisis completo: lo dudoso en un comando de lectura (`git diff`,
+ * `grep`, `php -l`, el runner de tests) no se bloquea.
+ */
+export function comandoDeEscritura(comando: string): boolean {
+  // Redirecciones inofensivas fuera: 2>&1, >&2, > /dev/null, > NUL; y flechas (->, =>)
+  const limpio = comando
+    .replace(/\d*>&\d+|&>\s*\/dev\/null|\d*>>?\s*\/dev\/null|\d*>>?\s*nul\b/gi, " ")
+    .replace(/[-=]>/g, " ");
+  if (/>/.test(limpio)) return true;
+  if (/\bdeploy\.js\b/i.test(comando)) return true;
+  for (const seg of comando.split(/\|\||&&|[|;&\n(]/)) {
+    const p = seg.trim().replace(/^(sudo|env|command|time)\s+/i, "").split(/\s+/);
+    const w = (p[0] ?? "").replace(/^.*[\\/]/, "").replace(/\.exe$/i, "");
+    if (PRIMERA_PALABRA_ESCRIBE.test(w)) return true;
+    if (/^(sed|perl)$/i.test(w) && p.some((x) => /^-[a-z]*i/.test(x) || x === "--in-place")) return true;
+    const sub = SUBCOMANDO_ESCRIBE[w.toLowerCase()];
+    if (sub) {
+      // git -C <dir> <subcomando>: el directorio no es el subcomando
+      const resto = p[1] === "-C" ? p.slice(3) : p.slice(1);
+      const candidato = resto.find((x) => !x.startsWith("-"));
+      if (candidato && sub.test(candidato)) return true;
+    }
+  }
+  return false;
+}

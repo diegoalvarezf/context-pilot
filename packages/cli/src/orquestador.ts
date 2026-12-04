@@ -191,13 +191,17 @@ export function extraPrompt(raw: string, root: string | null, agente: string, es
   // Los runbooks no dependen de que el prompt sea una tarea de código: una incidencia suele
   // contarse en una frase corta ("le sale AADSTS50105") que el filtro de tareas descarta.
   if (e.prompt) {
+    let runbookCasado = false;
     for (const rb of lineasRunbook(userWords(e.prompt), root ?? undefined)) {
       out.contexto.push(rb.texto);
       out.motivos.push(`runbook:${rb.ruta}`);
-      estado.medico.runbookCasado = true;
+      runbookCasado = true;
     }
-    // Al cerrar, el Médico sugiere un runbook si hubo incidencia y ninguno casó
-    if (clasificar(userWords(e.prompt))?.tipo === "incidencia") estado.medico.incidencia = true;
+    // Al cerrar, el Médico sugiere un runbook si esta petición era una incidencia, se editó código después y ninguno casó.
+    // "incidencia" es el tipo reservado de la guía para esto: si tu guía lo renombra, el aviso no se da.
+    if (clasificar(userWords(e.prompt))?.tipo === "incidencia") {
+      estado.medico.incidencia = { edicionesAntes: estado.medico.edicionesCodigo ?? 0, runbook: runbookCasado };
+    }
   }
   if (root && esRutaVieja(e.cwd ?? root)) {
     out.contexto.push(

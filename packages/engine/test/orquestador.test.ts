@@ -5,6 +5,12 @@ import { fileURLToPath } from "url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   AGENTES_PLUGIN,
+  agentesInstalados,
+  comandoDeEscritura,
+  conMarca,
+  esCodigo,
+  esRevisorPropio,
+  leerMarca,
   definicionAgente,
   definicionesAgentes,
   NOMBRES_AGENTES,
@@ -512,9 +518,9 @@ describe("nombres de agentes según el idioma", () => {
       writeFileSync(join(home, "reglas.json"), JSON.stringify({ idioma: "en" }));
       expect(cargarReglas().agentes.claude).toMatchObject({ barato: "haiku", caro: "opus", revisor: "opus" });
       mkdirSync(join(agentes, "agents"));
-      writeFileSync(join(agentes, "agents", "scout.md"), "x");
-      writeFileSync(join(agentes, "agents", "reviewer.md"), "x");
-      writeFileSync(join(agentes, "agents", "mecanico.md"), "x");
+      writeFileSync(join(agentes, "agents", "scout.md"), conMarca(definicionAgente("barato", "en").contenido));
+      writeFileSync(join(agentes, "agents", "reviewer.md"), conMarca(definicionAgente("revisor", "en").contenido));
+      writeFileSync(join(agentes, "agents", "mecanico.md"), "---\nname: mecanico\n---\n");
       const en = cargarReglas().agentes.claude;
       expect(en).toMatchObject({ barato: "scout", medio: "sonnet", caro: "opus", revisor: "reviewer" });
       writeFileSync(join(home, "reglas.json"), JSON.stringify({ idioma: "es" }));
@@ -532,41 +538,123 @@ describe("nombres de agentes según el idioma", () => {
 });
 
 describe("médico: runbook pendiente al cerrar", () => {
-  const edita = (e: ReturnType<typeof structuredClone<typeof ESTADO_MEDICO_VACIO>>, f: string) =>
-    registrar(e, { herramienta: "Edit", entrada: { file_path: f }, salida: "", fallo: false, cwd: null }, REGLAS_POR_DEFECTO);
-  const pendiente = (e: typeof ESTADO_MEDICO_VACIO, r: Reglas = REGLAS_POR_DEFECTO) => revisarCierre(e, r).filter((h) => h.regla === "runbook_pendiente");
-  it("sugiere un runbook si hubo incidencia, se cambió código y ninguno casó", () => {
+  type Estado = typeof ESTADO_MEDICO_VACIO;
+  const edita = (e: Estado, f: string) => registrar(e, { herramienta: "Edit", entrada: { file_path: f }, salida: "", fallo: false, cwd: null }, REGLAS_POR_DEFECTO);
+  const guardaHandoff = (e: Estado) => registrar(e, { herramienta: "mcp__context-pilot__handoff", entrada: { action: "set", summary: "x" }, salida: "", fallo: false, cwd: null }, REGLAS_POR_DEFECTO);
+  const pendiente = (e: Estado, r: Reglas = REGLAS_POR_DEFECTO) => revisarCierre(e, r).filter((h) => h.regla === "runbook_pendiente");
+  /** Una incidencia pedida, con un arreglo en código y el trabajo cerrado con handoff */
+  const cerrada = () => {
     const e = structuredClone(ESTADO_MEDICO_VACIO);
-    e.incidencia = true;
+    e.incidencia = { edicionesAntes: 0, runbook: false };
     edita(e, join(tmp("cp-rb-"), "a.php"));
-    const h = pendiente(e);
+    guardaHandoff(e);
+    return e;
+  };
+  it("sugiere un runbook si hubo incidencia, se cambió código, ninguno casó y el trabajo está cerrado", () => {
+    const h = pendiente(cerrada());
     expect(h).toHaveLength(1);
     expect(h[0].nivel).toBe("aviso");
     expect(h[0].texto).toMatch(/\/runbook/);
-    expect(pendiente(e, reglasPorDefecto("en"))[0].texto).toMatch(/create or update a runbook with \/runbook/);
+    expect(pendiente(cerrada(), reglasPorDefecto("en"))[0].texto).toMatch(/create or update a runbook with \/runbook/);
   });
-  it("se dice una vez", () => {
+  it("no salta en el primer turno con edición: espera al handoff o al deploy", () => {
     const e = structuredClone(ESTADO_MEDICO_VACIO);
-    e.incidencia = true;
+    e.incidencia = { edicionesAntes: 0, runbook: false };
     edita(e, join(tmp("cp-rb-"), "a.php"));
+    expect(pendiente(e)).toHaveLength(0);
+    registrar(e, { herramienta: "Bash", entrada: { command: "node deploy.js a.php" }, salida: "OK    s1 a.php md5=abc", fallo: false, cwd: null }, REGLAS_POR_DEFECTO);
+    expect(pendiente(e)).toHaveLength(1);
+  });
+  it("se dice una vez por tanda de cambios: otra edición posterior lo permite de nuevo", () => {
+    const e = cerrada();
     expect(filtrarDichos(e, revisarCierre(e, REGLAS_POR_DEFECTO)).some((h) => h.regla === "runbook_pendiente")).toBe(true);
     expect(filtrarDichos(e, revisarCierre(e, REGLAS_POR_DEFECTO)).some((h) => h.regla === "runbook_pendiente")).toBe(false);
+    edita(e, join(tmp("cp-rb-"), "b.php"));
+    expect(filtrarDichos(e, revisarCierre(e, REGLAS_POR_DEFECTO)).some((h) => h.regla === "runbook_pendiente")).toBe(true);
   });
-  it("calla si casó un runbook, si no hubo incidencia, si no se cambió código o si se apaga", () => {
-    const base = () => {
-      const e = structuredClone(ESTADO_MEDICO_VACIO);
-      e.incidencia = true;
-      edita(e, join(tmp("cp-rb-"), "a.php"));
-      return e;
-    };
-    expect(pendiente({ ...base(), runbookCasado: true })).toHaveLength(0);
-    expect(pendiente({ ...base(), incidencia: false })).toHaveLength(0);
-    const sinCodigo = structuredClone(ESTADO_MEDICO_VACIO);
-    sinCodigo.incidencia = true;
-    expect(pendiente(sinCodigo)).toHaveLength(0);
-    expect(pendiente(base(), mezclar(REGLAS_POR_DEFECTO, { medico: { ...REGLAS_POR_DEFECTO.medico, runbook_pendiente: "apagado" } }))).toHaveLength(0);
-    const conRunbook = base();
+  it("calla si casó o se escribió un runbook, sin incidencia, sin edición posterior o apagado", () => {
+    expect(pendiente({ ...cerrada(), incidencia: { edicionesAntes: 0, runbook: true } })).toHaveLength(0);
+    const sinInc = cerrada();
+    delete sinInc.incidencia;
+    expect(pendiente(sinInc)).toHaveLength(0);
+    // la edición fue antes de la incidencia: no es el arreglo de esta petición
+    expect(pendiente({ ...cerrada(), incidencia: { edicionesAntes: 1, runbook: false } })).toHaveLength(0);
+    expect(pendiente(cerrada(), mezclar(REGLAS_POR_DEFECTO, { medico: { ...REGLAS_POR_DEFECTO.medico, runbook_pendiente: "apagado" } }))).toHaveLength(0);
+    const conRunbook = cerrada();
     edita(conRunbook, join(tmp("cp-rb-"), "docs", "runbooks", "sso.md"));
     expect(pendiente(conRunbook)).toHaveLength(0);
+  });
+  it("cuenta como código también python, go, sql, shell…", () => {
+    for (const f of ["a.py", "b.go", "c.sql", "d.sh", "e.ps1", "f.java", "g.cs", "h.rs", "i.rb", "j.kt"]) expect(esCodigo(f)).toBe(true);
+    expect(esCodigo("README.md")).toBe(false);
+  });
+});
+
+describe("revisor de solo lectura: comandos que escriben", () => {
+  it("deniega redirecciones, sed -i, rm, git que cambia, instalar y subir", () => {
+    for (const c of [
+      "echo x > a.txt",
+      "cat a >> b",
+      "sed -i 's/a/b/' f.php",
+      "perl -pi -e 's/a/b/' f",
+      "rm -rf dist",
+      "mv a b",
+      "cp a b",
+      "git commit -m x",
+      "git push",
+      "git -C repo checkout main",
+      "pnpm install",
+      "npm i left-pad",
+      "scp f server:/x",
+      "ssh server ls",
+      "node ~/.claude/hooks/deploy.js a.php",
+      "git diff | tee out.txt",
+      "ls && rm x",
+      "Set-Content a.txt hola",
+    ]) expect(comandoDeEscritura(c), c).toBe(true);
+  });
+  it("deja pasar lectura, tests y comprobaciones", () => {
+    for (const c of [
+      "git diff",
+      "git diff --cached -- src/a.ts",
+      "git log --oneline -5",
+      "git -C repo show HEAD",
+      "grep -rn 'foo->bar' src",
+      "php -l a.php 2>&1",
+      "node --check a.js > /dev/null",
+      "pnpm test",
+      "npx vitest run 2>&1 | tail -20",
+      "sed -n '1,20p' f",
+      "cat a | head",
+      "ls -la",
+    ]) expect(comandoDeEscritura(c), c).toBe(false);
+  });
+  it("solo trata como revisor al del plugin o al generado por setup", () => {
+    const dir = tmp("cp-rev-");
+    expect(esRevisorPropio("context-pilot:revisor", dir)).toBe(true);
+    expect(esRevisorPropio("reviewer", dir)).toBe(false);
+    writeFileSync(join(dir, "reviewer.md"), "---\nname: reviewer\ndescription: mío\n---\n");
+    expect(esRevisorPropio("reviewer", dir)).toBe(false);
+    writeFileSync(join(dir, "reviewer.md"), conMarca(definicionAgente("revisor", "en").contenido));
+    expect(esRevisorPropio("reviewer", dir)).toBe(true);
+    expect(esRevisorPropio(null, dir)).toBe(false);
+    expect(esRevisorPropio("desarrollo", dir)).toBe(false);
+  });
+});
+
+describe("marca de los agentes generados", () => {
+  it("detecta si se ha tocado", () => {
+    const c = definicionAgente("barato", "en").contenido;
+    const m = conMarca(c);
+    expect(leerMarca(c)).toMatchObject({ generado: false, nombre: "scout" });
+    expect(leerMarca(m)).toMatchObject({ generado: true, intacto: true, nombre: "scout" });
+    expect(leerMarca(m.replace("Do not fill gaps.", "Do fill gaps.")).intacto).toBe(false);
+  });
+  it("un fichero con otro name: no cuenta como el agente del idioma", () => {
+    const dir = tmp("cp-ag-name-");
+    writeFileSync(join(dir, "reviewer.md"), "---\nname: otra-cosa\n---\n");
+    writeFileSync(join(dir, "scout.md"), "---\nname: scout\n---\n");
+    writeFileSync(join(dir, "builder.md"), conMarca(definicionAgente("medio", "en").contenido));
+    expect(agentesInstalados("en", dir)).toEqual({ barato: "scout", medio: "builder" });
   });
 });

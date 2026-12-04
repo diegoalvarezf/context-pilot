@@ -95,8 +95,11 @@ export {
   definicionesAgentes,
   carpetaAgentesClaude,
   agentesInstalados,
+  conMarca,
+  leerMarca,
+  esRevisorPropio,
 } from "./orquestador/agentes.js";
-export type { NivelAgente, DefinicionAgente } from "./orquestador/agentes.js";
+export type { NivelAgente, DefinicionAgente, MarcaAgente } from "./orquestador/agentes.js";
 export { normalizar, raices, contieneFrase } from "./orquestador/texto.js";
 export { clasificar, filasMapa, elegirMapa, lineaRuta } from "./orquestador/guia.js";
 export type { Clasificacion, FilaMapa, MapaElegido } from "./orquestador/guia.js";
@@ -121,6 +124,7 @@ export {
   validarSintaxis,
   comentariosQueNarran,
   avisoComentarios,
+  comandoDeEscritura,
 } from "./orquestador/policia.js";
 export type { Accion, Veredicto } from "./orquestador/policia.js";
 export {
@@ -133,6 +137,7 @@ export {
   raizConMapa,
   esEdicion,
   esTerminal,
+  esCodigo,
 } from "./orquestador/medico.js";
 export type { EstadoMedico, Hallazgo, LlamadaHerramienta, AvisoSesion } from "./orquestador/medico.js";
 export {

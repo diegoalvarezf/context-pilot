@@ -1,12 +1,14 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { isAbsolute, join, resolve } from "path";
 import {
   avisoComentarios,
+  comandoDeEscritura,
   comentariosQueNarran,
   copiarAntesDeEditar,
   ESTADO_MEDICO_VACIO,
   esEdicion,
+  esRevisorPropio,
   evaluarAccion,
   filtrarDichos,
   registrar,
@@ -105,19 +107,31 @@ export interface EstadoOrq {
 const dirEstado = join(tmpdir(), "context-pilot");
 const ficheroEstado = (sesion: string) => join(dirEstado, `orq-${sesion.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 80) || "default"}.json`);
 
+const esperar = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
 export function cargarEstado(sesion: string): EstadoOrq {
-  try {
-    const e = JSON.parse(readFileSync(ficheroEstado(sesion), "utf8")) as Partial<EstadoOrq>;
-    return { medico: { ...structuredClone(ESTADO_MEDICO_VACIO), ...(e.medico ?? {}) }, encargos: e.encargos ?? [] };
-  } catch {
-    return { medico: structuredClone(ESTADO_MEDICO_VACIO), encargos: [] };
+  const f = ficheroEstado(sesion);
+  // Dos hooks pueden coincidir: un JSON a medio escribir se vuelve a leer antes de dar el estado por perdido
+  for (let intento = 0; intento < 3; intento++) {
+    if (!existsSync(f)) break;
+    try {
+      const e = JSON.parse(readFileSync(f, "utf8")) as Partial<EstadoOrq>;
+      return { medico: { ...structuredClone(ESTADO_MEDICO_VACIO), ...(e.medico ?? {}) }, encargos: e.encargos ?? [] };
+    } catch {
+      esperar(15);
+    }
   }
+  return { medico: structuredClone(ESTADO_MEDICO_VACIO), encargos: [] };
 }
 
 export function guardarEstado(sesion: string, e: EstadoOrq): void {
+  const f = ficheroEstado(sesion);
+  const tmp = `${f}.${process.pid}.tmp`;
   try {
     mkdirSync(dirEstado, { recursive: true });
-    writeFileSync(ficheroEstado(sesion), JSON.stringify(e));
+    // Escritura atómica: quien lea ve el estado entero anterior o el nuevo, nunca la mitad
+    writeFileSync(tmp, JSON.stringify(e));
+    renameSync(tmp, f);
   } catch {
     // sin estado, como mucho se repite algo
   }
@@ -161,6 +175,14 @@ function accionDe(e: Entrada): Accion | null {
 function policia(e: Entrada, agente: string): Decision {
   const a = accionDe(e);
   if (!a) return { dicho: false, motivo: "sin regla para esta herramienta" };
+  // El revisor es de solo lectura: lo que escriba (editar, o un comando que escribe) se deniega
+  if (agente !== "antigravity" && esRevisorPropio(e.tipoSubagente) && (a.tipo === "editar" || (a.tipo === "terminal" && comandoDeEscritura(a.comando ?? "")))) {
+    const motivo = tx(
+      "El revisor es de solo lectura: no edita ficheros ni ejecuta comandos que escriben. Devuelve el fallo con fichero:línea y arreglo, y que lo aplique quien hizo el cambio.",
+      "The reviewer is read-only: it does not edit files or run commands that write. Report the failure with file:line and a fix, and let whoever made the change apply it."
+    );
+    return { stdout: salidaClaude("PreToolUse", { permissionDecision: "deny", permissionDecisionReason: motivo }), dicho: true, motivo: "policia:revisor_solo_lectura" };
+  }
   const v = evaluarAccion(a, agente);
   if (v.decision) {
     const stdout =

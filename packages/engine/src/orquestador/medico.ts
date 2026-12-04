@@ -17,10 +17,12 @@ export interface EstadoMedico {
   /** Claves de lo que ya se dijo (regla:objeto) */
   dichos: string[];
   sesionBloqueada?: boolean;
-  /** Algún mensaje de la sesión se clasificó como incidencia */
-  incidencia?: boolean;
-  /** Algún runbook casó con un mensaje de la sesión */
-  runbookCasado?: boolean;
+  /** Ediciones de código hechas en la sesión (cada llamada cuenta) */
+  edicionesCodigo?: number;
+  /** Algún deploy.js subió ficheros bien (señal de que el trabajo se da por terminado) */
+  desplegado?: boolean;
+  /** La última petición clasificada como incidencia: desde cuándo se edita y si ya hay runbook (casado o escrito) */
+  incidencia?: { edicionesAntes: number; runbook: boolean };
 }
 
 export const ESTADO_MEDICO_VACIO: EstadoMedico = { fallos: {}, sinDeploy: {}, mapaPendiente: [], editados: [], handoffGuardado: false, dichos: [] };
@@ -181,6 +183,9 @@ export function registrar(estado: EstadoMedico, ll: LlamadaHerramienta, reglas: 
     if (f) {
       const abs = resolve(ll.cwd ?? ".", f);
       if (!estado.editados.includes(abs)) estado.editados.push(abs);
+      if (esCodigo(abs)) estado.edicionesCodigo = (estado.edicionesCodigo ?? 0) + 1;
+      // Escribir un runbook en la sesión de una incidencia cierra el aviso
+      if (estado.incidencia && /[\\/]runbooks[\\/][^\\/]+\.md$/i.test(abs)) estado.incidencia.runbook = true;
       const raiz = raizProyecto(abs);
       if (raiz) {
         const rel = relative(raiz, abs).split(sep).join("/");
@@ -202,6 +207,7 @@ export function registrar(estado: EstadoMedico, ll: LlamadaHerramienta, reglas: 
     // Cada "OK    <destino> <rel> md5=…" es un fichero subido bien; quita sus pendientes
     const subidos = new Set([...ll.salida.matchAll(/^OK\s+\S+\s+(\S+)\s+md5=/gm)].map((m) => m[1]));
     if (subidos.size) {
+      estado.desplegado = true;
       for (const abs of Object.keys(estado.sinDeploy)) {
         const raiz = raizProyecto(abs);
         if (raiz && subidos.has(relative(raiz, abs).split(sep).join("/"))) delete estado.sinDeploy[abs];
@@ -292,13 +298,16 @@ export function revisarCierre(estado: EstadoMedico, reglas: Reglas = cargarRegla
     });
   }
 
-  // Incidencia arreglada con código y sin runbook que casara: se sugiere dejar escrito cómo se resolvió, una vez
-  const escribioRunbook = estado.editados.some((f) => /[\\/]runbooks[\\/][^\\/]+\.md$/i.test(f));
-  if (m.runbook_pendiente !== "apagado" && estado.incidencia && !estado.runbookCasado && !escribioRunbook && estado.editados.some(esCodigo)) {
+  // Incidencia arreglada con código (editado después de pedirla), sin runbook casado ni escrito, y el trabajo parece
+  // cerrado (handoff guardado o deploy hecho): se sugiere dejar escrito cómo se resolvió. La clave lleva el nº de
+  // ediciones, así que se dice una vez por tanda de cambios y no en el primer turno con edición.
+  const inc = estado.incidencia;
+  const hechas = (estado.edicionesCodigo ?? 0) - (inc?.edicionesAntes ?? 0);
+  if (m.runbook_pendiente !== "apagado" && inc && !inc.runbook && hechas > 0 && (estado.handoffGuardado || estado.desplegado)) {
     out.push({
       regla: "runbook_pendiente",
       nivel: m.runbook_pendiente ?? "aviso",
-      clave: "runbook:pendiente",
+      clave: `runbook:pendiente:${estado.edicionesCodigo}`,
       texto: tx(
         "Esta sesión arregló una incidencia y ningún runbook casó. Si puede repetirse o costó más de un intento, crea o actualiza un runbook con /runbook; si no, ignóralo.",
         "This session fixed an incident and no runbook matched. If it can happen again or took more than one attempt, create or update a runbook with /runbook; otherwise ignore this.",
@@ -319,4 +328,5 @@ export function filtrarDichos(estado: EstadoMedico, hallazgos: Hallazgo[], nivel
   return decir;
 }
 
-export const esCodigo = (f: string) => /\.(php|js|mjs|cjs|ts|css|html?)$/i.test(extname(f));
+const EXTENSIONES_CODIGO = /\.(php|js|mjs|cjs|jsx|ts|tsx|vue|svelte|css|scss|html?|py|rb|go|rs|java|kt|cs|swift|c|cc|cpp|h|hpp|sql|sh|bash|ps1)$/i;
+export const esCodigo = (f: string) => EXTENSIONES_CODIGO.test(extname(f));
