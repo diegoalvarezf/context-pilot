@@ -112,6 +112,11 @@ export function idiomaDe(pref?: string, env: NodeJS.ProcessEnv = process.env): I
 
 export function reglasPorDefecto(idioma: Idioma = "es"): Reglas {
   const t = (es: string, en: string) => (idioma === "en" ? en : es);
+  // Último paso de las rutas que cambian código: segunda lectura del diff por un agente que no vio la conclusión
+  const revision = t(
+    "caro:revisión cruzada del diff si no es trivial (lógica, SQL, permisos, varios ficheros; no textos ni literales), con el código y sin tu conclusión; fallos → al mismo agente que lo hizo, máx. 2 vueltas",
+    "caro:cross-review of the diff unless trivial (logic, SQL, permissions, several files; not texts or literals), giving the code without your conclusion; failures → back to the agent that made it, max. 2 rounds"
+  );
   return {
     rutas: { alias: {} },
     agentes: {
@@ -128,7 +133,7 @@ export function reglasPorDefecto(idioma: Idioma = "es"): Reglas {
           "bug", "broken", "crash", "fails", "failing", "not working", "doesn't work", "does not work", "exception", "stack trace",
           "regression", "wrong result",
         ],
-        ruta: [t("caro:diagnóstico", "caro:diagnosis"), t("barato:consultas BBDD y logs", "barato:database queries and logs"), t("medio:cambio de código", "medio:code change")],
+        ruta: [t("caro:diagnóstico", "caro:diagnosis"), t("barato:consultas BBDD y logs", "barato:database queries and logs"), t("medio:cambio de código", "medio:code change"), revision],
       },
       {
         tipo: "busqueda",
@@ -155,7 +160,7 @@ export function reglasPorDefecto(idioma: Idioma = "es"): Reglas {
           "todos los proyectos", "varios proyectos", "reescribe", "rehacer entera", "migrar todo", "migra todo", "refactor completo", "workflow",
           "whole project", "entire project", "all modules", "several modules", "all projects", "rewrite", "migrate everything", "full refactor",
         ],
-        ruta: [t("caro:plan por fases", "caro:phased plan"), t("workflow:reparto y verificación", "workflow:split and verify")],
+        ruta: [t("caro:plan por fases", "caro:phased plan"), t("workflow:reparto y verificación", "workflow:split and verify"), revision],
       },
       {
         tipo: "cambio",
@@ -163,7 +168,7 @@ export function reglasPorDefecto(idioma: Idioma = "es"): Reglas {
           "anade", "añade", "agrega", "cambia", "quita", "elimina", "modifica", "implementa", "crea", "pon ", "mueve", "renombra", "actualiza",
           "add ", "change ", "remove ", "delete ", "modify", "implement", "create ", "rename", "update ", "move ",
         ],
-        ruta: [t("medio:cambio acotado (o directo si es pequeño)", "medio:bounded change (or directly if small)")],
+        ruta: [t("medio:cambio acotado (o directo si es pequeño)", "medio:bounded change (or directly if small)"), revision],
       },
     ],
     policia: [
@@ -220,16 +225,25 @@ export function reglasPorDefecto(idioma: Idioma = "es"): Reglas {
         "Devuelve: qué ficheros tocaste (ruta absoluta), qué concluyes y qué queda pendiente.",
         "Return: which files you touched (absolute paths), what you conclude and what is left."
       ),
+      t(
+        "Si revisas un diff: busca fallos reales (correctitud, SQL, permisos, casos borde, reglas del proyecto), no gustos; cada fallo con fichero:línea, por qué y arreglo propuesto; si no hay fallos, dilo.",
+        "If you review a diff: look for real failures (correctness, SQL, permissions, edge cases, project rules), not taste; each one with file:line, why and a proposed fix; if there are none, say so."
+      ),
     ],
     proyectos_md: "",
     bases_datos: [],
     inicio: [],
-    runbooks_dirs: [],
+    runbooks_dirs: [carpetaRunbooksComun()],
     idioma,
   };
 }
 
 export const REGLAS_POR_DEFECTO: Reglas = reglasPorDefecto("es");
+
+/** Carpeta de runbooks común a todos los proyectos del usuario. */
+export function carpetaRunbooksComun(): string {
+  return join(process.env.CONTEXT_PILOT_HOME || join(homedir(), ".context-pilot"), "runbooks");
+}
 
 export function ficheroReglas(): string {
   return join(process.env.CONTEXT_PILOT_HOME || join(homedir(), ".context-pilot"), "reglas.json");

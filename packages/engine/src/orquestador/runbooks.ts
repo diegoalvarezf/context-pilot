@@ -137,7 +137,7 @@ export function elegirRunbooks(peticion: string, dirs: string[], proyecto: strin
 export function dirsRunbooks(root: string | undefined, reglas: Reglas = cargarReglas()): string[] {
   const dirs = [...(reglas.runbooks_dirs ?? [])];
   if (root) dirs.push(join(root, "docs", "runbooks"));
-  return dirs;
+  return [...new Set(dirs)];
 }
 
 /** Una línea por runbook: "Runbook: <ruta> (casó: …). Léelo antes de diagnosticar." */

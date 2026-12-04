@@ -1,5 +1,5 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from "fs";
-import { tmpdir } from "os";
+import { homedir, tmpdir } from "os";
 import { join } from "path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -159,6 +159,28 @@ describe("guía", () => {
     expect(c?.texto).toMatch(/incidencia en mapa docs\/feature_map\/04_nueva_oferta_migracion\.md/);
     expect(c?.texto).toMatch(/opus/);
     expect(lineaRuta("el tope mínimo da error", { agente: "antigravity", reglas: REGLAS_POR_DEFECTO })?.texto).toMatch(/flash_lite/);
+  });
+});
+
+describe("revisión cruzada y runbooks por defecto", () => {
+  const revisa = (p: string, reglas = REGLAS_POR_DEFECTO) => lineaRuta(p, { agente: "claude", reglas })?.texto ?? "";
+  it("las rutas de cambio, incidencia y grande acaban con la revisión cruzada; trivial y búsqueda no", () => {
+    expect(revisa("añade una columna al listado")).toMatch(/revisión cruzada del diff.*opus$/);
+    expect(revisa("el listado da error al filtrar")).toMatch(/revisión cruzada del diff.*opus$/);
+    expect(revisa("crea una herramienta nueva con su endpoint")).toMatch(/revisión cruzada del diff/);
+    expect(revisa("dónde está la función que calcula el ARPU")).not.toMatch(/revisión cruzada/);
+    expect(revisa("vale, gracias")).toBe("");
+  });
+  it("el texto sale en inglés con idioma en", () => {
+    expect(revisa("add a column to the list", reglasPorDefecto("en"))).toMatch(/cross-review of the diff/);
+  });
+  it("el brief por defecto trae la regla de revisar diffs en los dos idiomas", () => {
+    expect(REGLAS_POR_DEFECTO.brief.join(" ")).toMatch(/Si revisas un diff: busca fallos reales/);
+    expect(reglasPorDefecto("en").brief.join(" ")).toMatch(/If you review a diff: look for real failures/);
+  });
+  it("runbooks_dirs por defecto incluye la carpeta común del usuario", () => {
+    const comun = join(process.env.CONTEXT_PILOT_HOME || join(homedir(), ".context-pilot"), "runbooks");
+    expect(REGLAS_POR_DEFECTO.runbooks_dirs).toContain(comun);
   });
 });
 

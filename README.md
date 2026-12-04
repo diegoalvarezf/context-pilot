@@ -172,7 +172,7 @@ claude plugin install context-pilot@context-pilot
 ```
 
 The full setup in one install: the MCP server, every hook of the orchestrator (session start, route, police,
-subagent briefs, doctor), a skill on when to use the tools, a `feature-map` skill, and four agents — `mecanico`
+subagent briefs, doctor), a skill on when to use the tools, a `feature-map` skill, a `runbook` skill (incident runbooks that fire on literal errors, from `~/.context-pilot/runbooks` or `docs/runbooks`), a cross-review step of the diff in the default route (incidents, changes, big tasks), and four agents — `mecanico`
 (Haiku, searches and literal changes), `desarrollo` (Sonnet, bounded changes), `dificil` (Opus, unknown causes,
 design, review) and `impact-reviewer` (Haiku, a cheap second look at a plan or a diff). The route sends each part
 of a task to one of them. Whatever a project lacks (feature map, CLAUDE.md, lessons, personal rules) is listed in its first session: the map is built, the rest is done with your OK. Your own `~/.context-pilot/reglas.json`, if any, still wins.
