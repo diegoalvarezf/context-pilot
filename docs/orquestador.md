@@ -17,6 +17,7 @@ session, and a new rule starts as `silencio_trazado` (evaluated and traced, neve
 <project>/docs/feature_map/    feature maps (README table: feature | file | how people name it)
 <project>/tasks/lessons.md     lessons, one "## title (date)" block each
 projects index (proyectos_md)  optional markdown tables: project | local path | target | databases
+                               (default ~/.context-pilot/proyectos.md; template in docs/plantillas)
                 │
 engine/src/orquestador/        reglas · texto · guia · lecciones · brief · policia · medico · conocimiento
                 │              (ligero.ts: the parts with no SQLite or tree-sitter)
@@ -30,7 +31,7 @@ Every hook call that speaks, fails or matches a rule leaves a line in `~/.contex
 
 | Need | Claude Code hook | MCP tool (Antigravity, subagents, manual) |
 |---|---|---|
-| Feature map index and project lessons at session start (only the rule of each lesson when the file is too long). Whatever the project lacks comes in one "pending setup" block: the feature map is built (announced), a CLAUDE.md, an index for a folder without git and personal rules (offered once per machine) only with the user's OK, lessons on the first correction. Each item is turned off with `medico.<key>: "apagado"` (`mapa_ausente`, `claude_md_ausente`, `lecciones_ausentes`, `reglas_ausentes`, `indice_ausente`) | `on session-start` | `pilot`, `brief` |
+| Feature map index and project lessons at session start (only the rule of each lesson when the file is too long). Whatever the project lacks comes in one "pending setup" block: the feature map is built (announced), a CLAUDE.md, an index for a folder without git and personal rules (offered once per machine) only with the user's OK, lessons on the first correction. Each item is turned off with `medico.<key>: "apagado"` (`mapa_ausente`, `claude_md_ausente`, `lecciones_ausentes`, `reglas_ausentes`, `proyectos_ausente`, `indice_ausente`) | `on session-start` | `pilot`, `brief` |
 | State between sessions and agents | `on prompt` (handoff header) | `handoff` get / set / `nota` |
 | Route for the task: type, feature map, which agent gets each part | `on prompt` (a `Ruta:` line) | `pilot` |
 | Brief for a subagent: right project path, map, matching lessons, hard rules | `on pre` (Agent/Task keeps the assignment) → `on subagent-start` (`additionalContext`) | `brief` |
@@ -58,6 +59,8 @@ The layers apply as defaults ← team ← personal, so the team sets what is com
 - `guia`: task types, the words that give them away and their route. By default `incidencia`, `cambio` and `grande` end with a `revisor` step: cross-review of the diff unless trivial (logic, SQL, permissions, several files), with the code and without the author's conclusion; if it finds failures, they go back to the agent that made the change (max. 2 rounds). The default `brief` also tells any subagent that reviews a diff to report real failures with file:line, reason and fix. A `guia` or `brief` in your own rules replaces the default one, so copy that step if you want to keep it.
 - `policia`: regex rules with a level (`deny`, `ask`, `aviso`, `silencio_trazado`, `apagado`), optionally per agent.
 - `medico`: thresholds and the level of each Doctor rule. `runbook_pendiente` (default `aviso`, `apagado` to turn it off): when a session had an incident-type request, code was edited and no runbook matched, the stop hook suggests once to create or update one with `/runbook`.
+- `proyectos_md`: the projects index (markdown tables: project | local path | deploy targets | databases, and `- **name:** rule` bullets). Empty means `~/.context-pilot/proyectos.md`, which `context-pilot setup` creates from [docs/plantillas/proyectos.md](plantillas/proyectos.md) (Spanish: `proyectos.es.md`) if missing. Lines indented with 4 spaces are ignored, so the template's example is inert. Without the file, the first session proposes creating it once (`medico.proyectos_ausente`).
+- Deploy: optional `context-pilot deploy <files>` for projects with `.claude/deploy.json` (validate, `scp`, md5 over `ssh`); the Doctor's forgotten-deploy warning points to it. See [deploy.md](deploy.md).
 - `bases_datos`: databases whose qualified tables (`db.table`) are looked up across projects.
 - `idioma`: `es`, `en` or `auto` (the system language). Defaults (task words, messages, brief rules) follow it;
   task words are matched in both languages.

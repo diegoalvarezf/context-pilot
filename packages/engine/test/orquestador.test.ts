@@ -355,7 +355,7 @@ describe("inicio de sesión", () => {
       mkdirSync(join(root, "src"));
       for (let n = 0; n < 20; n++) writeFileSync(join(root, "src", `f${n}.ts`), "");
       const i = contextoInicial(root, REGLAS_POR_DEFECTO)!;
-      expect(i.pendientes).toEqual(["mapa_ausente", "claude_md_ausente", "lecciones_ausentes", "reglas_ausentes"]);
+      expect(i.pendientes).toEqual(["mapa_ausente", "claude_md_ausente", "lecciones_ausentes", "reglas_ausentes", "proyectos_ausente"]);
       expect(i.texto).toContain("[mapa_ausente, lo haces tú, avisando]");
       expect(i.texto).toContain("[claude_md_ausente, solo con su OK]");
       // Las reglas propias no se vuelven a ofrecer

@@ -7,6 +7,7 @@ import {
   cargarReglas,
   carpetaAgentesClaude,
   ContextEngine,
+  crearProyectosMd,
   definicionesAgentes,
   gitHooksDir,
   PREFIJO_MCP_LOCAL,
@@ -78,8 +79,9 @@ export const setupCommand = new Command("setup")
   .option("--agent <list>", `Agents to set up (default: the ones found): ${AGENTS.join(", ")}`)
   .option("--no-hooks", "Skip the git pre-commit and agent hooks")
   .option("--no-agents", "Do not install the Claude Code agents (cheap, medium, expensive, reviewer)")
+  .option("--no-projects", "Do not create the projects index (~/.context-pilot/proyectos.md)")
   .option("--no-claude", "Skip everything Claude Code (hooks and MCP server)")
-  .action(async (projectPath: string, options: { strict: boolean; hooks: boolean; claude: boolean; agents: boolean; agent?: string }) => {
+  .action(async (projectPath: string, options: { strict: boolean; hooks: boolean; claude: boolean; agents: boolean; projects: boolean; agent?: string }) => {
     const root = resolve(projectPath);
     if (!(await gitHooksDir(root))) {
       console.error(chalk.red(`Not a git repository: ${root}`) + chalk.dim(" — context-pilot learns from git history."));
@@ -133,6 +135,16 @@ export const setupCommand = new Command("setup")
         if (r.kept.length) console.log(chalk.dim(`Kept your own versions of: ${r.kept.join(", ")}`));
       } catch (e) {
         console.log(chalk.yellow(`Could not install the agents: ${(e as Error).message}`));
+      }
+    }
+
+    if (options.projects) {
+      try {
+        // La ruta de las reglas o, sin ella, ~/.context-pilot/proyectos.md; nunca se sobrescribe
+        const r = crearProyectosMd(cargarReglas().idioma === "en" ? "en" : "es");
+        if (r.creado) console.log(chalk.green("Created") + ` projects index template: ${r.file}` + chalk.dim(" (fill it in: path, deploy targets and databases of each project)"));
+      } catch (e) {
+        console.log(chalk.yellow(`Could not create the projects index: ${(e as Error).message}`));
       }
     }
 

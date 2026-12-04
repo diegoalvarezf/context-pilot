@@ -127,6 +127,8 @@ the real agents without being one:
   knowledge across projects. Rules can be layered: defaults ← team file (`reglas_equipo`) ← personal.
 
 Details: [docs/orquestador.md](docs/orquestador.md). Example rules: [docs/reglas.ejemplo.json](docs/reglas.ejemplo.json).
+Templates: the projects index (`context-pilot setup` writes `~/.context-pilot/proyectos.md`; [docs/plantillas](docs/plantillas)) and an optional
+[deploy](docs/deploy.md) with md5 check.
 
 ---
 
@@ -251,7 +253,7 @@ pnpm link -g ./packages/cli
 
 | Command | What it does |
 |---------|--------------|
-| `context-pilot setup [path]` | Everything at once: index, then hooks and MCP server for every agent found (`--agent`, `--strict`, `--no-hooks`, `--no-claude`, `--no-agents`) |
+| `context-pilot setup [path]` | Everything at once: index, then hooks and MCP server for every agent found (`--agent`, `--strict`, `--no-hooks`, `--no-claude`, `--no-agents`, `--no-projects`); also writes the projects index template `~/.context-pilot/proyectos.md` if missing |
 | `context-pilot pilot "<task>"` | The map for a task (`-f` files you know are involved, `-b` budget, `--json`) |
 | `context-pilot find <name>` | Where a symbol is defined and used (`--json`) |
 | `context-pilot outline <files...>` | Functions and classes of a file with line ranges (`--json`) |
@@ -259,6 +261,7 @@ pnpm link -g ./packages/cli
 | `context-pilot trace` | What the hooks did and whether agents used their suggestions (`--since 7d`, `-p <project>`, `--follow`, `--json`) |
 | `context-pilot doctor [path]` | Checks install, hooks per agent, index and recent errors, and runs the prompt hook and an MCP handshake (`--skip-run`) |
 | `context-pilot on <event> --hook --agent <a>` | Hook entry point agents call (`prompt`, `search`, `edit`, `stop`, and for the orchestrator `session-start`, `pre`, `post`, `post-fallo`, `subagent-start`, `subagent-stop`); reads the agent's JSON on stdin |
+| `context-pilot deploy <files>` | Optional: validate syntax, upload with `scp` to every target of `.claude/deploy.json`, compare md5 over `ssh` (`--seco` dry run, `--init` example config; [docs/deploy.md](docs/deploy.md)) |
 | `context-pilot restore <file> [n]` | List the copies made before each edit, or put copy `n` back (the current content is copied first) |
 | `context-pilot informe` | Orchestrator metrics from Claude Code transcripts, the trace and MCP usage by agent: context-pilot before the first search, subagent briefs, delegation, tokens, how often each rule spoke (`--since 7d`) |
 | `context-pilot init [path]` | Create `.context-pilot/config.json` |

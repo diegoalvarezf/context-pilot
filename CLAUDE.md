@@ -59,6 +59,7 @@ parked/
 | `mcp-server/src/server.ts` | `createServer(engine, projectPath)` — registers the MCP tools |
 | `mcp-server/src/tools/*.ts` | One file per tool |
 | `engine/src/orquestador/*.ts` | Orchestrator (docs/orquestador.md): shared rules (`~/.context-pilot/reglas.json`), Guía (route line, feature map pick), lessons, subagent brief, Policía, Médico, cross-project knowledge. `ligero.ts` = no SQLite/tree-sitter, for per-tool hooks |
+| `engine/src/orquestador/despliegue.ts`, `plantillas.ts`; `cli/src/commands/deploy.ts` | Optional `deploy` (docs/deploy.md): `.claude/deploy.json`, syntax validators, `scp` + `ssh md5sum`, injectable runner for tests; templates (projects index, deploy.json) mirrored in `docs/plantillas` |
 | `cli/src/orquestador-ligero.ts`, `cli/src/rapido.ts` | `on pre|post|post-fallo`: fast path that skips commander and the engine (`index.ts` dispatches it) |
 | `cli/src/orquestador.ts` | `on subagent-start|subagent-stop` (brief, collect) and what Guía/Médico add to `on prompt` / `on stop` |
 | `cli/src/informe.ts`, `cli/src/commands/informe.ts` | `informe`: metrics from Claude Code transcripts + trace + MCP usage by agent |

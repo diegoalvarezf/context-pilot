@@ -137,8 +137,8 @@ export async function handleEstado(input: z.infer<typeof estadoSchema>, engine: 
   const sinDeploy = editados.filter((f) => existsSync(f) && raizProyecto(f) && !desplegados.has(f.toLowerCase()) && /\.(php|js|css|html?|json|sql)$/i.test(f) && !/[\\/](docs|tasks|\.claude)[\\/]/i.test(f));
   if (sinDeploy.length) lineas.push(
       tx(
-        `DEPLOY: sin desplegar ${sinDeploy.map((f) => basename(f)).join(", ")} (node ~/.claude/hooks/deploy.js <ficheros>), si el cambio está terminado.`,
-        `DEPLOY: not deployed ${sinDeploy.map((f) => basename(f)).join(", ")} (node ~/.claude/hooks/deploy.js <files>), if the change is finished.`
+        `DEPLOY: sin desplegar ${sinDeploy.map((f) => basename(f)).join(", ")} (context-pilot deploy <ficheros>), si el cambio está terminado.`,
+        `DEPLOY: not deployed ${sinDeploy.map((f) => basename(f)).join(", ")} (context-pilot deploy <files>), if the change is finished.`
       )
     );
 

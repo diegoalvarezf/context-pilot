@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "fs";
 import { dirname, extname, join } from "path";
+import { ficheroProyectos } from "./conocimiento.js";
 import { leerLecciones } from "./lecciones.js";
 import { cargarReglas, ficheroReglas, tx, type Nivel, type Reglas } from "./reglas.js";
 
@@ -79,6 +80,20 @@ const pendienteReglas = (r: Reglas): Pendiente => ({
   ),
 });
 
+const pendienteProyectos = (r: Reglas): Pendiente => ({
+  clave: "proyectos_ausente",
+  modo: "proponer",
+  texto: tx(
+    "Índice de proyectos (~/.context-pilot/proyectos.md): no existe. Propón crearlo con el usuario: una tabla proyecto | ruta local | destinos de despliegue | bases de datos, " +
+      "y las reglas de cada proyecto. Con él, los agentes reciben la ruta correcta y se cruzan tablas y lecciones entre proyectos. " +
+      "`context-pilot setup` crea la plantilla (docs/plantillas/proyectos.md en el repo de context-pilot). Esto se propone una sola vez.",
+    "Projects index (~/.context-pilot/proyectos.md): it does not exist. Propose creating it with the user: a table of project | local path | deploy targets | databases, " +
+      "and the rules of each project. With it, agents get the right path and tables and lessons are shared across projects. " +
+      "`context-pilot setup` creates the template (docs/plantillas/proyectos.md in the context-pilot repo). This is proposed only once.",
+    r
+  ),
+});
+
 const CODIGO = /^\.(php|js|mjs|cjs|ts|tsx|jsx|py|rb|go|rs|java|kt|cs|c|cc|cpp|h|hpp|swift|scala|vue|svelte|sql|html?)$/i;
 const IGNORAR = new Set(["node_modules", "vendor", "dist", "build", "out", "target", ".git", ".next", "coverage", "__pycache__", ".venv", "venv"]);
 
@@ -143,6 +158,7 @@ export function pendientesDe(root: string, reglas: Reglas = cargarReglas()): Pen
   if (!tieneInstrucciones(root) && activo(reglas, "claude_md_ausente")) out.push(pendienteClaudeMd(reglas));
   if (!existsSync(join(root, "tasks", "lessons.md")) && activo(reglas, "lecciones_ausentes")) out.push(pendienteLecciones(reglas));
   if (!existsSync(ficheroReglas()) && activo(reglas, "reglas_ausentes") && !yaOfrecido("reglas_ausentes")) out.push(pendienteReglas(reglas));
+  if (!existsSync(ficheroProyectos(reglas.proyectos_md)) && activo(reglas, "proyectos_ausente") && !yaOfrecido("proyectos_ausente")) out.push(pendienteProyectos(reglas));
   return out;
 }
 
@@ -174,7 +190,7 @@ export function contextoInicial(root: string, reglas: Reglas = cargarReglas()): 
   const pendientes = pendientesDe(root, reglas);
   if (pendientes.length) {
     partes.push(textoPendientes(pendientes, reglas));
-    for (const p of pendientes) if (p.clave === "reglas_ausentes") apuntarOfrecido(p.clave);
+    for (const p of pendientes) if (p.clave === "reglas_ausentes" || p.clave === "proyectos_ausente") apuntarOfrecido(p.clave);
   }
 
   const readme = join(root, "docs", "feature_map", "README.md");

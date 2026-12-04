@@ -6,7 +6,7 @@ import { aplicarAlias, cargarReglas, tx, type Reglas } from "./reglas.js";
 import { leerLecciones, leccionesPara, type LeccionPuntuada } from "./lecciones.js";
 import { elegirMapa, filasMapa, type MapaElegido } from "./guia.js";
 
-// Puente entre proyectos: índice de proyectos (~/.claude/proyectos.md), tablas compartidas,
+// Puente entre proyectos: índice de proyectos (~/.context-pilot/proyectos.md), tablas compartidas,
 // lecciones y feature maps de otros proyectos.
 
 export interface Proyecto {
@@ -21,11 +21,22 @@ export interface Proyecto {
 const celdas = (linea: string) => linea.split("|").slice(1, -1).map((c) => c.trim());
 const sinComillas = (s: string) => s.replace(/`/g, "").replace(/\*\*/g, "").trim();
 
-/** Proyectos de las tablas de proyectos.md, con <base> y repos\ expandidos a rutas absolutas. */
+/** Fichero del índice de proyectos: el de las reglas o, si no hay, ~/.context-pilot/proyectos.md. */
+export function ficheroProyectos(file: string = cargarReglas().proyectos_md): string {
+  return file ? file.replace(/^~(?=[\\/])/, homedir()) : join(process.env.CONTEXT_PILOT_HOME || join(homedir(), ".context-pilot"), "proyectos.md");
+}
+
+/**
+ * Proyectos de las tablas de proyectos.md, con <base> y repos\ expandidos a rutas absolutas.
+ * Las líneas con sangría (4 espacios o tabulador) son ejemplo y no cuentan.
+ */
 export function leerProyectos(file: string = cargarReglas().proyectos_md): Proyecto[] {
-  file = file.replace(/^~(?=[\\/])/, homedir());
+  file = ficheroProyectos(file);
   if (!existsSync(file)) return [];
-  const texto = readFileSync(file, "utf8");
+  const texto = readFileSync(file, "utf8")
+    .split(/\r?\n/)
+    .filter((l) => !/^( {4}|\t)/.test(l))
+    .join("\n");
   const base = texto.match(/`([^`]+)`\s*→\s*`<base>`/)?.[1] ?? "";
   const repos = texto.match(/\*\*Repos Git:\*\*\s*`([^`]+)`/)?.[1] ?? join(homedir(), "repos");
   const out: Proyecto[] = [];
@@ -46,7 +57,7 @@ export function leerProyectos(file: string = cargarReglas().proyectos_md): Proye
     else if (/^repos[\\/]/.test(ruta)) ruta = join(repos, ruta.slice("repos".length + 1));
     out.push({
       nombre,
-      ruta: ruta.replace(/\//g, "\\"),
+      ruta: process.platform === "win32" ? ruta.replace(/\//g, "\\") : ruta,
       destino: sinComillas(c.length >= 5 ? c[2] : c[2]),
       bbdd: sinComillas(c[c.length - 1]),
       reglas: reglas.get(nombre),

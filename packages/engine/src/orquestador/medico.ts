@@ -198,7 +198,7 @@ export function registrar(estado: EstadoMedico, ll: LlamadaHerramienta, reglas: 
   if (!esTerminal(h)) return null;
   const cmd = comandoDe(ll.entrada);
 
-  if (/deploy\.js/.test(cmd)) {
+  if (/deploy\.js|context-pilot(\.cmd)?\s+deploy\b/.test(cmd)) {
     // Cada "OK    <destino> <rel> md5=…" es un fichero subido bien; quita sus pendientes
     const subidos = new Set([...ll.salida.matchAll(/^OK\s+\S+\s+(\S+)\s+md5=/gm)].map((m) => m[1]));
     if (subidos.size) {
@@ -272,8 +272,8 @@ export function revisarCierre(estado: EstadoMedico, reglas: Reglas = cargarRegla
       nivel: m.deploy_olvidado,
       clave: `deploy:${lista.join(",")}`,
       texto: tx(
-        `Editado sin desplegar: ${lista.join(", ")}. Si el cambio está terminado, súbelo con node ~/.claude/hooks/deploy.js; si no, dilo en una línea.`,
-        `Edited but not deployed: ${lista.join(", ")}. If the change is finished, upload it with node ~/.claude/hooks/deploy.js; if not, say so in one line.`,
+        `Editado sin desplegar: ${lista.join(", ")}. Si el cambio está terminado, súbelo con "context-pilot deploy <ficheros>" (o el deploy propio del proyecto); si no, dilo en una línea.`,
+        `Edited but not deployed: ${lista.join(", ")}. If the change is finished, upload it with "context-pilot deploy <files>" (or the project's own deploy); if not, say so in one line.`,
         reglas
       ),
     });

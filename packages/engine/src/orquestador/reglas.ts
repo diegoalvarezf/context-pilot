@@ -62,6 +62,8 @@ export interface ReglasMedico {
   lecciones_ausentes?: Nivel;
   /** Sin ~/.context-pilot/reglas.json: se propone configurarlo, una vez */
   reglas_ausentes?: Nivel;
+  /** Sin índice de proyectos (proyectos.md): se propone crearlo, una vez */
+  proyectos_ausente?: Nivel;
   /** Carpeta con código sin git ni índice: se propone indexarla */
   indice_ausente?: Nivel;
   handoff_sin_guardar: Nivel;
@@ -80,7 +82,7 @@ export interface Reglas {
   protegidos_globales: string[];
   /** Reglas duras que viajan en cada brief de subagente */
   brief: string[];
-  /** Índice de proyectos (fuente humana); se lee, no se copia */
+  /** Índice de proyectos (fuente humana); se lee, no se copia. Vacío: ~/.context-pilot/proyectos.md */
   proyectos_md: string;
   /** Bases de datos cuyas tablas cualificadas (bd.tabla) se buscan entre proyectos */
   bases_datos: string[];

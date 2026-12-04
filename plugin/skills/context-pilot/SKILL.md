@@ -49,4 +49,6 @@ The plugin also steers the session, saying something only when it matters:
 
 When you learn something from a user's correction, add it to `tasks/lessons.md` as `## title (date)` with a `- Regla:` line: it travels to future sessions and subagents.
 
+Projects with `.claude/deploy.json` deploy with `context-pilot deploy <files>` (`--seco` to preview): it validates, uploads to every target and compares md5; run it when a change is finished. The cross-project index is `~/.context-pilot/proyectos.md`.
+
 Rules live in `~/.context-pilot/reglas.json` (optional; see `docs/reglas.ejemplo.json` in the repo). Without it, generic defaults apply.

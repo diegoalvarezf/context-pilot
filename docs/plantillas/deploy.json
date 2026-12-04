@@ -1,0 +1,13 @@
+{
+  "clave": "~/.ssh/id_deploy",
+  "destinos": [
+    { "nombre": "web-1", "host": "web1.example.com", "usuario": "deploy", "ruta": "/var/www/shop" },
+    { "nombre": "web-2", "host": "web2.example.com", "usuario": "deploy", "ruta": "/var/www/shop", "puerto": 22 }
+  ],
+  "validadores": {
+    ".py": ["python", "-m", "py_compile", "{f}"],
+    ".rb": ["ruby", "-c", "{f}"]
+  },
+  "protegidos": ["config/secrets.php"],
+  "ignorar": [".git/", ".claude/", "tests/"]
+}

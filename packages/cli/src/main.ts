@@ -21,6 +21,7 @@ import { outlineCommand } from "./commands/outline.js";
 import { benchCommand } from "./commands/bench.js";
 import { onCommand } from "./commands/on.js";
 import { statsCommand } from "./commands/stats.js";
+import { deployCommand } from "./commands/deploy.js";
 import { handoffCommand } from "./commands/handoff.js";
 
 const program = new Command();
@@ -52,5 +53,6 @@ program.addCommand(informeCommand);
 program.addCommand(restoreCommand);
 program.addCommand(doctorCommand);
 program.addCommand(handoffCommand);
+program.addCommand(deployCommand);
 
 program.parse();
