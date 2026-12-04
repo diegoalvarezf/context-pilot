@@ -114,8 +114,8 @@ export function reglasPorDefecto(idioma: Idioma = "es"): Reglas {
   const t = (es: string, en: string) => (idioma === "en" ? en : es);
   // Último paso de las rutas que cambian código: segunda lectura del diff por un agente que no vio la conclusión
   const revision = t(
-    "caro:revisión cruzada del diff si no es trivial (lógica, SQL, permisos, varios ficheros; no textos ni literales), con el código y sin tu conclusión; fallos → al mismo agente que lo hizo, máx. 2 vueltas",
-    "caro:cross-review of the diff unless trivial (logic, SQL, permissions, several files; not texts or literals), giving the code without your conclusion; failures → back to the agent that made it, max. 2 rounds"
+    "caro:revisión cruzada del diff si no es trivial (lógica, SQL, permisos, varios ficheros; no textos ni literales), con el código y sin tu conclusión; si hay fallos, vuelven al mismo agente que lo hizo (máx. 2 vueltas)",
+    "caro:cross-review of the diff unless trivial (logic, SQL, permissions, several files; not texts or literals), giving the code without your conclusion; if it finds failures, they go back to the agent that made the change (max. 2 rounds)"
   );
   return {
     rutas: { alias: {} },
@@ -233,7 +233,7 @@ export function reglasPorDefecto(idioma: Idioma = "es"): Reglas {
     proyectos_md: "",
     bases_datos: [],
     inicio: [],
-    runbooks_dirs: [carpetaRunbooksComun()],
+    runbooks_dirs: [],
     idioma,
   };
 }

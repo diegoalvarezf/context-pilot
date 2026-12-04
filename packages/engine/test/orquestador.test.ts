@@ -1,5 +1,5 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from "fs";
-import { homedir, tmpdir } from "os";
+import { tmpdir } from "os";
 import { join } from "path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -12,6 +12,7 @@ import {
   MAX_INICIO,
   ContextEngine,
   elegirMapa,
+  dirsRunbooks,
   elegirRunbooks,
   leerRunbooks,
   lineasRunbook,
@@ -178,9 +179,14 @@ describe("revisión cruzada y runbooks por defecto", () => {
     expect(REGLAS_POR_DEFECTO.brief.join(" ")).toMatch(/Si revisas un diff: busca fallos reales/);
     expect(reglasPorDefecto("en").brief.join(" ")).toMatch(/If you review a diff: look for real failures/);
   });
-  it("runbooks_dirs por defecto incluye la carpeta común del usuario", () => {
-    const comun = join(process.env.CONTEXT_PILOT_HOME || join(homedir(), ".context-pilot"), "runbooks");
-    expect(REGLAS_POR_DEFECTO.runbooks_dirs).toContain(comun);
+  it("la carpeta común de runbooks se mira siempre, también con runbooks_dirs propio", () => {
+    const termina = (d: string) => d.split("\\").join("/").endsWith(".context-pilot/runbooks");
+    expect(dirsRunbooks(undefined, REGLAS_POR_DEFECTO).some(termina)).toBe(true);
+    expect(dirsRunbooks("/p", mezclar(REGLAS_POR_DEFECTO, { runbooks_dirs: ["/otra"] })).some(termina)).toBe(true);
+  });
+  it("el paso de revisión no mete flechas que confundan el separador de la ruta", () => {
+    expect(revisa("añade una columna al listado")).not.toMatch(/fallos →/);
+    expect(revisa("add a column", reglasPorDefecto("en"))).not.toMatch(/failures →/);
   });
 });
 

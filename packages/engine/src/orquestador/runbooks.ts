@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "fs";
 import { basename, join } from "path";
 import { clasificar } from "./guia.js";
-import { cargarReglas, tx, type Reglas } from "./reglas.js";
+import { cargarReglas, carpetaRunbooksComun, tx, type Reglas } from "./reglas.js";
 import { contieneFrase, normalizar } from "./texto.js";
 
 // Runbooks de incidencias: markdown con frontmatter (titulo, senales, errores, proyectos, actualizado) que dice
@@ -135,7 +135,7 @@ export function elegirRunbooks(peticion: string, dirs: string[], proyecto: strin
 
 /** Carpetas de runbooks: las de las reglas y `<raíz>/docs/runbooks`. */
 export function dirsRunbooks(root: string | undefined, reglas: Reglas = cargarReglas()): string[] {
-  const dirs = [...(reglas.runbooks_dirs ?? [])];
+  const dirs = [...(reglas.runbooks_dirs ?? []), carpetaRunbooksComun()];
   if (root) dirs.push(join(root, "docs", "runbooks"));
   return [...new Set(dirs)];
 }

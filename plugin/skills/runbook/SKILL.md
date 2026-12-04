@@ -1,6 +1,6 @@
 ---
 name: runbook
-description: "Create or update a runbook for a recurring incident (docs/runbooks/): one file per symptom with the literal errors, the checks in order with their ready-to-run query and the fix. Use it when closing an incident that had happened before or took more than one attempt, when the user asks to write down how something was solved, or when context-pilot points to a runbook that missed a step."
+description: "Create or update a runbook for a recurring incident (docs/runbooks/ or ~/.context-pilot/runbooks): one file per symptom with the literal errors, the checks in order with their ready-to-run query and the fix. Use it when closing an incident that had happened before or took more than one attempt, when the user asks to write down how something was solved, or when context-pilot points to a runbook that missed a step."
 argument-hint: "[symptom or incident] [project path]"
 ---
 

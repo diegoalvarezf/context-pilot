@@ -55,7 +55,7 @@ The layers apply as defaults ← team ← personal, so the team sets what is com
 - `rutas.alias`: old folder → current folder. Handoffs and telemetry saved under the old path are read from the new
   one; editing under an old path is denied; terminal commands on it are only traced.
 - `agentes`: the cheap / medium / expensive subagent or model for each AI tool.
-- `guia`: task types, the words that give them away and their route. By default `incidencia`, `cambio` and `grande` end with a `caro` step: cross-review of the diff unless trivial (logic, SQL, permissions, several files), with the code and without the author's conclusion; failures go back to the agent that made it, max. 2 rounds. The default `brief` also tells any subagent that reviews a diff to report real failures with file:line, reason and fix. A `guia` or `brief` in your own rules replaces the default one, so copy that step if you want to keep it.
+- `guia`: task types, the words that give them away and their route. By default `incidencia`, `cambio` and `grande` end with a `caro` step: cross-review of the diff unless trivial (logic, SQL, permissions, several files), with the code and without the author's conclusion; if it finds failures, they go back to the agent that made the change (max. 2 rounds). The default `brief` also tells any subagent that reviews a diff to report real failures with file:line, reason and fix. A `guia` or `brief` in your own rules replaces the default one, so copy that step if you want to keep it.
 - `policia`: regex rules with a level (`deny`, `ask`, `aviso`, `silencio_trazado`, `apagado`), optionally per agent.
 - `medico`: thresholds and the level of each Doctor rule.
 - `bases_datos`: databases whose qualified tables (`db.table`) are looked up across projects.

@@ -41,7 +41,8 @@
       "ruta": [
         "caro:diagnóstico",
         "barato:consultas BBDD y logs",
-        "medio:cambio de código"
+        "medio:cambio de código",
+        "caro:revisión cruzada del diff si no es trivial (lógica, SQL, permisos, varios ficheros; no textos ni literales), con el código y sin tu conclusión; si hay fallos, vuelven al mismo agente que lo hizo (máx. 2 vueltas)"
       ]
     },
     {
@@ -102,7 +103,8 @@
       ],
       "ruta": [
         "caro:plan por fases",
-        "workflow:reparto y verificación"
+        "workflow:reparto y verificación",
+        "caro:revisión cruzada del diff si no es trivial (lógica, SQL, permisos, varios ficheros; no textos ni literales), con el código y sin tu conclusión; si hay fallos, vuelven al mismo agente que lo hizo (máx. 2 vueltas)"
       ]
     },
     {
@@ -123,7 +125,8 @@
         "actualiza"
       ],
       "ruta": [
-        "medio:cambio acotado (o directo si es pequeño)"
+        "medio:cambio acotado (o directo si es pequeño)",
+        "caro:revisión cruzada del diff si no es trivial (lógica, SQL, permisos, varios ficheros; no textos ni literales), con el código y sin tu conclusión; si hay fallos, vuelven al mismo agente que lo hizo (máx. 2 vueltas)"
       ]
     }
   ],
@@ -200,9 +203,9 @@
   "brief": [
     "SQL de escritura (ALTER, DELETE, UPDATE, INSERT, DDL): nunca lo ejecutes; devuélvelo listo con bbdd.tabla.",
     "No despliegues ni toques servidores salvo que el encargo lo diga; el principal revisa y despliega.",
-    "No uses git en las carpetas sincronizadas; no hagas copias a mano (hay copia automática).",
     "Para localizar código usa context-pilot (pilot, find_symbol, outline) pasando path con la ruta del proyecto.",
-    "Devuelve: qué ficheros tocaste (ruta absoluta), qué concluyes y qué queda pendiente."
+    "Devuelve: qué ficheros tocaste (ruta absoluta), qué concluyes y qué queda pendiente.",
+    "Si revisas un diff: busca fallos reales (correctitud, SQL, permisos, casos borde, reglas del proyecto), no gustos; cada fallo con fichero:línea, por qué y arreglo propuesto; si no hay fallos, dilo."
   ],
   "proyectos_md": "~/.claude/proyectos.md",
   "bases_datos": [
