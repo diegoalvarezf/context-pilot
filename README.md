@@ -175,7 +175,7 @@ The full setup in one install: the MCP server, every hook of the orchestrator (s
 subagent briefs, doctor), a skill on when to use the tools, a `feature-map` skill, a `runbook` skill (incident runbooks that fire on literal errors, from `~/.context-pilot/runbooks` or `docs/runbooks`), a cross-review step of the diff in the default route (incidents, changes, big tasks), and four agents — `mecanico`
 (Haiku, searches and literal changes), `desarrollo` (Sonnet, bounded changes), `dificil` (Opus, unknown causes,
 design, planning) and `revisor` (Opus, read-only: reviews a diff for real failures and for files that usually change with it, without editing). The route sends each part
-of a task to one of them. Whatever a project lacks (feature map, CLAUDE.md, lessons, personal rules) is listed in its first session: the map is built, the rest is done with your OK. Your own `~/.context-pilot/reglas.json`, if any, still wins.
+of a task to one of them. Plugin files are static, so their names stay in Spanish; `context-pilot setup` writes the same agents with English names (`scout`, `builder`, `expert`, `reviewer`) when your language is English, and the route uses them. Whatever a project lacks (feature map, CLAUDE.md, lessons, personal rules) is listed in its first session: the map is built, the rest is done with your OK. Your own `~/.context-pilot/reglas.json`, if any, still wins.
 
 Hooks run the copy of context-pilot already on disk (a global install or npx's cache) in-process, so the hook on
 every tool call costs about 0.2 s; only the very first call goes through `npx`. Messages come out in English or
@@ -251,7 +251,7 @@ pnpm link -g ./packages/cli
 
 | Command | What it does |
 |---------|--------------|
-| `context-pilot setup [path]` | Everything at once: index, then hooks and MCP server for every agent found (`--agent`, `--strict`, `--no-hooks`, `--no-claude`) |
+| `context-pilot setup [path]` | Everything at once: index, then hooks and MCP server for every agent found (`--agent`, `--strict`, `--no-hooks`, `--no-claude`, `--no-agents`) |
 | `context-pilot pilot "<task>"` | The map for a task (`-f` files you know are involved, `-b` budget, `--json`) |
 | `context-pilot find <name>` | Where a symbol is defined and used (`--json`) |
 | `context-pilot outline <files...>` | Functions and classes of a file with line ranges (`--json`) |

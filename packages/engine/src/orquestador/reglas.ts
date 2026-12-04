@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, statSync } from "fs";
 import { homedir } from "os";
 import { join } from "path";
+import { agentesInstalados } from "./agentes.js";
 
 // Un solo fichero de reglas para todos los agentes (Claude Code, Antigravity…): ~/.context-pilot/reglas.json.
 // Lo que no traiga el fichero sale de REGLAS_POR_DEFECTO, así que un fichero vacío o ausente sigue funcionando.
@@ -289,20 +290,29 @@ export function esPlugin(env: NodeJS.ProcessEnv = process.env): boolean {
   return env.CONTEXT_PILOT_PLUGIN === "1" || /context-pilot/i.test(env.CLAUDE_PLUGIN_ROOT ?? "");
 }
 
-function defectoDelPlugin(): Partial<Reglas> {
-  return esPlugin() ? { agentes: { claude: AGENTES_PLUGIN } } : {};
+/**
+ * Sin plugin: el nivel que tiene su agente instalado (por `setup`, o a mano) en la carpeta de agentes de usuario se
+ * nombra con el nombre del idioma; los demás siguen con el modelo, así que una instalación sin agentes no cambia.
+ */
+function defectoDeAgentes(idioma: Idioma): Partial<Reglas> {
+  if (esPlugin()) return { agentes: { claude: AGENTES_PLUGIN } };
+  const instalados = agentesInstalados(idioma);
+  if (Object.keys(instalados).length === 0) return {};
+  return { agentes: { claude: { ...reglasPorDefecto(idioma).agentes.claude, ...instalados } } };
 }
 
 export function cargarReglas(file = ficheroReglas()): Reglas {
   const propias = mtimeDe(file) >= 0 ? leerJson(file) : {};
   const equipo = propias.reglas_equipo ? propias.reglas_equipo.replace(/^~(?=[\\/])/, homedir()) : "";
-  const clave = `${file}|${mtimeDe(file)}|${equipo}|${equipo ? mtimeDe(equipo) : -1}|${esPlugin()}`;
+  // Los agentes instalados cambian lo que dicen las reglas: entran en la clave de la caché
+  const instalados = `${Object.keys(agentesInstalados("es"))}|${Object.keys(agentesInstalados("en"))}`;
+  const clave = `${file}|${mtimeDe(file)}|${equipo}|${equipo ? mtimeDe(equipo) : -1}|${esPlugin()}|${instalados}`;
   if (cache && cache.clave === clave) return cache.reglas;
   const deEquipo = equipo && mtimeDe(equipo) >= 0 ? leerJson(equipo) : {};
   // El fichero del equipo no puede apuntar a otro fichero de equipo
   delete deEquipo.reglas_equipo;
   const idioma = idiomaDe(propias.idioma ?? deEquipo.idioma);
-  const reglas = mezclar(mezclar(mezclar(reglasPorDefecto(idioma), defectoDelPlugin()), deEquipo), propias);
+  const reglas = mezclar(mezclar(mezclar(reglasPorDefecto(idioma), defectoDeAgentes(idioma)), deEquipo), propias);
   reglas.idioma = idioma;
   cache = { clave, reglas };
   return reglas;

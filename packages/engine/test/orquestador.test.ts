@@ -492,6 +492,45 @@ describe("agente revisor", () => {
   });
 });
 
+describe("nombres de agentes según el idioma", () => {
+  it("español: mecanico, desarrollo, dificil, revisor; inglés: scout, builder, expert, reviewer", () => {
+    expect(Object.values(NOMBRES_AGENTES.es)).toEqual(["mecanico", "desarrollo", "dificil", "revisor"]);
+    expect(Object.values(NOMBRES_AGENTES.en)).toEqual(["scout", "builder", "expert", "reviewer"]);
+    expect(definicionAgente("barato", "en").contenido).toMatch(/^name: scout$/m);
+    expect(definicionAgente("medio", "en").contenido).toMatch(/use `expert`/);
+    expect(definicionAgente("caro", "en").contenido).toMatch(/delegate to `scout`.*reviewed by `reviewer`/);
+  });
+  it("sin agentes instalados las reglas siguen con modelos; con ellos nombran los del idioma", () => {
+    const home = tmp("cp-ag-home-");
+    const agentes = tmp("cp-ag-dir-");
+    const previo = { h: process.env.CONTEXT_PILOT_HOME, c: process.env.CLAUDE_CONFIG_DIR, p: process.env.CONTEXT_PILOT_PLUGIN, r: process.env.CLAUDE_PLUGIN_ROOT };
+    delete process.env.CONTEXT_PILOT_PLUGIN;
+    delete process.env.CLAUDE_PLUGIN_ROOT;
+    process.env.CONTEXT_PILOT_HOME = home;
+    process.env.CLAUDE_CONFIG_DIR = agentes;
+    try {
+      writeFileSync(join(home, "reglas.json"), JSON.stringify({ idioma: "en" }));
+      expect(cargarReglas().agentes.claude).toMatchObject({ barato: "haiku", caro: "opus", revisor: "opus" });
+      mkdirSync(join(agentes, "agents"));
+      writeFileSync(join(agentes, "agents", "scout.md"), "x");
+      writeFileSync(join(agentes, "agents", "reviewer.md"), "x");
+      writeFileSync(join(agentes, "agents", "mecanico.md"), "x");
+      const en = cargarReglas().agentes.claude;
+      expect(en).toMatchObject({ barato: "scout", medio: "sonnet", caro: "opus", revisor: "reviewer" });
+      writeFileSync(join(home, "reglas.json"), JSON.stringify({ idioma: "es" }));
+      expect(cargarReglas().agentes.claude).toMatchObject({ barato: "mecanico", medio: "sonnet", revisor: "opus" });
+      // Lo que ponga el usuario en sus reglas manda
+      writeFileSync(join(home, "reglas.json"), JSON.stringify({ idioma: "en", agentes: { claude: { barato: "mio", medio: "m", caro: "c" } } }));
+      expect(cargarReglas().agentes.claude.barato).toBe("mio");
+    } finally {
+      for (const [k, v] of [["CONTEXT_PILOT_HOME", previo.h], ["CLAUDE_CONFIG_DIR", previo.c], ["CONTEXT_PILOT_PLUGIN", previo.p], ["CLAUDE_PLUGIN_ROOT", previo.r]] as const) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+    }
+  });
+});
+
 describe("médico: runbook pendiente al cerrar", () => {
   const edita = (e: ReturnType<typeof structuredClone<typeof ESTADO_MEDICO_VACIO>>, f: string) =>
     registrar(e, { herramienta: "Edit", entrada: { file_path: f }, salida: "", fallo: false, cwd: null }, REGLAS_POR_DEFECTO);

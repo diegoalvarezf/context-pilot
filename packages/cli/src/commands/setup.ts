@@ -3,8 +3,16 @@ import { spawnSync } from "child_process";
 import { resolve } from "path";
 import chalk from "chalk";
 import ora from "ora";
-import { ContextEngine, gitHooksDir } from "context-pilot-engine";
-import { existsSync } from "fs";
+import {
+  cargarReglas,
+  carpetaAgentesClaude,
+  ContextEngine,
+  definicionesAgentes,
+  gitHooksDir,
+  PREFIJO_MCP_LOCAL,
+  type Idioma,
+} from "context-pilot-engine";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import { homedir } from "os";
 import { join } from "path";
 import { AGENT_NAMES, installHooks, launcherArgv, parseAgents, runningFromNpx } from "./hook.js";
@@ -35,6 +43,25 @@ export function detectAgents(root: string): Agent[] {
   return found;
 }
 
+/**
+ * Writes the four Claude Code agents (cheap, medium, expensive, reviewer) into the user's agents folder, named after
+ * the language (mecanico/desarrollo/dificil/revisor or scout/builder/expert/reviewer). A file that already exists is
+ * never overwritten: it may be the user's own.
+ */
+export function installAgents(idioma: Idioma, dir: string = carpetaAgentesClaude()): { written: string[]; kept: string[] } {
+  const written: string[] = [];
+  const kept: string[] = [];
+  mkdirSync(dir, { recursive: true });
+  for (const d of definicionesAgentes(idioma, PREFIJO_MCP_LOCAL)) {
+    const file = join(dir, `${d.nombre}.md`);
+    if (!existsSync(file)) {
+      writeFileSync(file, d.contenido);
+      written.push(d.nombre);
+    } else if (readFileSync(file, "utf8") !== d.contenido) kept.push(d.nombre);
+  }
+  return { written, kept };
+}
+
 /** Registers the MCP server with Claude Code for this project (local scope). Replaces an older entry. */
 function registerMcp(root: string): "added" | "no-claude" | { error: string } {
   if (!run("claude", ["--version"], root).ok) return "no-claude";
@@ -50,8 +77,9 @@ export const setupCommand = new Command("setup")
   .option("--strict", "Pre-commit hook blocks the commit when files look missing", false)
   .option("--agent <list>", `Agents to set up (default: the ones found): ${AGENTS.join(", ")}`)
   .option("--no-hooks", "Skip the git pre-commit and agent hooks")
+  .option("--no-agents", "Do not install the Claude Code agents (cheap, medium, expensive, reviewer)")
   .option("--no-claude", "Skip everything Claude Code (hooks and MCP server)")
-  .action(async (projectPath: string, options: { strict: boolean; hooks: boolean; claude: boolean; agent?: string }) => {
+  .action(async (projectPath: string, options: { strict: boolean; hooks: boolean; claude: boolean; agents: boolean; agent?: string }) => {
     const root = resolve(projectPath);
     if (!(await gitHooksDir(root))) {
       console.error(chalk.red(`Not a git repository: ${root}`) + chalk.dim(" — context-pilot learns from git history."));
@@ -95,6 +123,16 @@ export const setupCommand = new Command("setup")
         const cmd = `claude mcp add -s local ${MCP_NAME} -- ${[...launcherArgv(), "serve", root].map(winQuote).join(" ")}`;
         console.log(chalk.yellow(mcp === "no-claude" ? "Claude Code CLI not found." : `Could not register the MCP server: ${mcp.error}`));
         console.log(chalk.dim("  To add it later: ") + chalk.white(cmd));
+      }
+    }
+
+    if (agents.includes("claude") && options.agents) {
+      try {
+        const r = installAgents(cargarReglas().idioma === "en" ? "en" : "es");
+        if (r.written.length) console.log(chalk.green("Installed") + ` Claude Code agents: ${r.written.join(", ")} (${carpetaAgentesClaude()})`);
+        if (r.kept.length) console.log(chalk.dim(`Kept your own versions of: ${r.kept.join(", ")}`));
+      } catch (e) {
+        console.log(chalk.yellow(`Could not install the agents: ${(e as Error).message}`));
       }
     }
 
