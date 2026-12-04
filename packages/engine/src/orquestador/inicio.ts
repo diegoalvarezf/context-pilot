@@ -84,10 +84,10 @@ const pendienteProyectos = (r: Reglas): Pendiente => ({
   clave: "proyectos_ausente",
   modo: "proponer",
   texto: tx(
-    "Índice de proyectos (~/.context-pilot/proyectos.md): no existe. Propón crearlo con el usuario: una tabla proyecto | ruta local | destinos de despliegue | bases de datos, " +
+    `Índice de proyectos (${ficheroProyectos(r.proyectos_md)}): no existe. Propón crearlo con el usuario: una tabla proyecto | ruta local | destinos de despliegue | bases de datos, ` +
       "y las reglas de cada proyecto. Con él, los agentes reciben la ruta correcta y se cruzan tablas y lecciones entre proyectos. " +
       "`context-pilot setup` crea la plantilla (docs/plantillas/proyectos.md en el repo de context-pilot). Esto se propone una sola vez.",
-    "Projects index (~/.context-pilot/proyectos.md): it does not exist. Propose creating it with the user: a table of project | local path | deploy targets | databases, " +
+    `Projects index (${ficheroProyectos(r.proyectos_md)}): it does not exist. Propose creating it with the user: a table of project | local path | deploy targets | databases, ` +
       "and the rules of each project. With it, agents get the right path and tables and lessons are shared across projects. " +
       "`context-pilot setup` creates the template (docs/plantillas/proyectos.md in the context-pilot repo). This is proposed only once.",
     r

@@ -242,6 +242,34 @@ describe("médico", () => {
     registrar(e, { herramienta: "mcp__context-pilot__handoff", entrada: { action: "set", summary: "x" }, salida: "", fallo: false, cwd: root }, REGLAS_POR_DEFECTO);
     expect(revisarCierre(e, REGLAS_POR_DEFECTO)).toHaveLength(0);
   });
+  it("da por desplegado con la salida de context-pilot deploy, sin depender de cómo se invoque", () => {
+    const root = tmp("cp-med-");
+    mkdirSync(join(root, ".claude"));
+    writeFileSync(join(root, ".claude", "deploy.json"), JSON.stringify({ destinos: [{ host: "h", usuario: "u", ruta: "/x" }] }));
+    mkdirSync(join(root, "modules"));
+    writeFileSync(join(root, "modules", "a.php"), "<?php\n");
+    const salida = "OK    web-1 modules/a.php md5=abc12345\nDEPLOY OK: 1 file(s) on 1 target(s).";
+    for (const command of ["context-pilot deploy modules/a.php", "context-pilot desplegar modules/a.php", "npx context-pilot@latest deploy modules/a.php", "node /x/dist/index.js deploy modules/a.php"]) {
+      const e = structuredClone(ESTADO_MEDICO_VACIO);
+      registrar(e, { herramienta: "Edit", entrada: { file_path: join(root, "modules", "a.php") }, salida: "", fallo: false, cwd: root }, REGLAS_POR_DEFECTO);
+      const aviso = revisarCierre(e, REGLAS_POR_DEFECTO).find((h) => h.regla === "deploy_olvidado");
+      // Un deploy.json que el comando sabe aplicar: se propone context-pilot deploy
+      expect(aviso?.texto).toContain("context-pilot deploy <ficheros>");
+      registrar(e, { herramienta: "Bash", entrada: { command }, salida, fallo: false, cwd: root }, REGLAS_POR_DEFECTO);
+      expect(revisarCierre(e, REGLAS_POR_DEFECTO).some((h) => h.regla === "deploy_olvidado"), command).toBe(false);
+    }
+  });
+  it("con un deploy.json de otro script no propone context-pilot deploy", () => {
+    const root = tmp("cp-med-");
+    mkdirSync(join(root, ".claude"));
+    writeFileSync(join(root, ".claude", "deploy.json"), JSON.stringify({ destinos: [{ host: "h", usuario: "u", ruta: "/x" }], chmod: [] }));
+    writeFileSync(join(root, "a.php"), "<?php\n");
+    const e = structuredClone(ESTADO_MEDICO_VACIO);
+    registrar(e, { herramienta: "Edit", entrada: { file_path: join(root, "a.php") }, salida: "", fallo: false, cwd: root }, REGLAS_POR_DEFECTO);
+    const aviso = revisarCierre(e, REGLAS_POR_DEFECTO).find((h) => h.regla === "deploy_olvidado");
+    expect(aviso?.texto).not.toContain("context-pilot deploy");
+    expect(aviso?.texto).toContain("deploy del proyecto");
+  });
   it("avisa del comando en bucle a la tercera y se reinicia si sale bien", () => {
     const e = structuredClone(ESTADO_MEDICO_VACIO);
     const fallo = () => registrar(e, { herramienta: "Bash", entrada: { command: "php -l x.php" }, salida: "error", fallo: true, cwd: null }, REGLAS_POR_DEFECTO);

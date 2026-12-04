@@ -21,6 +21,7 @@ import {
   usosDeTabla,
   validarSintaxis,
   type IContextEngine,
+  deployCompatible,
 } from "context-pilot-engine";
 
 // Tools del orquestador para quien no tiene hooks (Antigravity, subagentes, uso manual).
@@ -135,10 +136,12 @@ export async function handleEstado(input: z.infer<typeof estadoSchema>, engine: 
 
   // Deploy
   const sinDeploy = editados.filter((f) => existsSync(f) && raizProyecto(f) && !desplegados.has(f.toLowerCase()) && /\.(php|js|css|html?|json|sql)$/i.test(f) && !/[\\/](docs|tasks|\.claude)[\\/]/i.test(f));
+  const propio = sinDeploy.every((f) => deployCompatible(raizProyecto(f)!));
+  const comando = (ficheros: string, otro: string) => (propio ? `context-pilot deploy ${ficheros}` : otro);
   if (sinDeploy.length) lineas.push(
       tx(
-        `DEPLOY: sin desplegar ${sinDeploy.map((f) => basename(f)).join(", ")} (context-pilot deploy <ficheros>), si el cambio está terminado.`,
-        `DEPLOY: not deployed ${sinDeploy.map((f) => basename(f)).join(", ")} (context-pilot deploy <files>), if the change is finished.`
+        `DEPLOY: sin desplegar ${sinDeploy.map((f) => basename(f)).join(", ")} (${comando("<ficheros>", "con el deploy del proyecto")}), si el cambio está terminado.`,
+        `DEPLOY: not deployed ${sinDeploy.map((f) => basename(f)).join(", ")} (${comando("<files>", "with the project's own deploy")}), if the change is finished.`
       )
     );
 

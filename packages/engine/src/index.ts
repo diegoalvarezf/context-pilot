@@ -152,5 +152,5 @@ export {
 } from "./orquestador/conocimiento.js";
 export type { Proyecto, UsoTabla, Cruce } from "./orquestador/conocimiento.js";
 export { plantillaProyectos, crearProyectosMd, crearDeployJson, PLANTILLA_DEPLOY } from "./orquestador/plantillas.js";
-export { desplegar, leerConfigDeploy, parsearConfigDeploy, validadorDe, validarFichero, coincidePatron, ErrorDeploy } from "./orquestador/despliegue.js";
+export { desplegar, leerConfigDeploy, parsearConfigDeploy, validadorDe, validarFichero, coincidePatron, clavesNoSoportadas, deployCompatible, ErrorDeploy } from "./orquestador/despliegue.js";
 export type { ConfigDeploy, DestinoDeploy, Ejecutar, ResultadoProceso, ResultadoDeploy, OpcionesDeploy } from "./orquestador/despliegue.js";

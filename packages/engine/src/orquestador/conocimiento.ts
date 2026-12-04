@@ -28,14 +28,21 @@ export function ficheroProyectos(file: string = cargarReglas().proyectos_md): st
 
 /**
  * Proyectos de las tablas de proyectos.md, con <base> y repos\ expandidos a rutas absolutas.
- * Las líneas con sangría (4 espacios o tabulador) son ejemplo y no cuentan.
+ * Los bloques de código (``` … ```) son ejemplo y no cuentan.
  */
 export function leerProyectos(file: string = cargarReglas().proyectos_md): Proyecto[] {
   file = ficheroProyectos(file);
   if (!existsSync(file)) return [];
+  let enBloque = false;
   const texto = readFileSync(file, "utf8")
     .split(/\r?\n/)
-    .filter((l) => !/^( {4}|\t)/.test(l))
+    .filter((l) => {
+      if (/^\s*```/.test(l)) {
+        enBloque = !enBloque;
+        return false;
+      }
+      return !enBloque;
+    })
     .join("\n");
   const base = texto.match(/`([^`]+)`\s*→\s*`<base>`/)?.[1] ?? "";
   const repos = texto.match(/\*\*Repos Git:\*\*\s*`([^`]+)`/)?.[1] ?? join(homedir(), "repos");

@@ -15,7 +15,7 @@ How it is read:
 - A table row that starts with the project name in backticks is a project. Columns: name, local path, target (servers or folders it is deployed to), databases (the last column).
 - A path is absolute, or starts with \`<base>\` or \`repos/\` (see the example for how to define them).
 - A bullet \`- **name:** text\` is a rule for that project (\`**a/b:**\` for several); it travels with the project.
-- Lines indented with 4 spaces are ignored: the example at the end is inert. Write yours without indentation.
+- Code blocks (fenced with three backticks) are ignored: the example at the end is inert. Write yours outside a block.
 
 ## Projects
 
@@ -24,17 +24,19 @@ How it is read:
 
 ## Rules per project
 
-## Example (indented, so it is ignored)
+## Example (in a code block, so it is ignored)
 
-    - **Base folder:** \`C:/work/projects\` → \`<base>\`
-    - **Repos Git:** \`C:/work/repos\`
+\`\`\`
+- **Base folder:** \`C:/work/projects\` → \`<base>\`
+- **Repos Git:** \`C:/work/repos\`
 
-    | Project | Local path | Target | Databases |
-    |---|---|---|---|
-    | \`shop\` | \`<base>/shop\` | \`web-1\`, \`web-2\` → \`/var/www/shop\` | \`shopdb\`, \`shop_admin\` |
-    | \`tools\` | \`repos/tools\` | none | none |
+| Project | Local path | Target | Databases |
+|---|---|---|---|
+| \`shop\` | \`<base>/shop\` | \`web-1\`, \`web-2\` → \`/var/www/shop\` | \`shopdb\`, \`shop_admin\` |
+| \`tools\` | \`repos/tools\` | none | none |
 
-    - **shop:** never upload \`config.php\`; the staging copy lives in \`/var/www/shop_pre\`.
+- **shop:** never upload \`config.php\`; the staging copy lives in \`/var/www/shop_pre\`.
+\`\`\`
 `;
 
 const PROYECTOS_ES = `# Índice de proyectos
@@ -46,7 +48,7 @@ Cómo se lee:
 - Una fila de tabla que empieza por el nombre del proyecto entre comillas invertidas es un proyecto. Columnas: nombre, ruta local, destino (servidores o carpetas donde se despliega) y bases de datos (la última columna).
 - Una ruta es absoluta, o empieza por \`<base>\` o \`repos/\` (el ejemplo muestra cómo definirlas).
 - Una viñeta \`- **nombre:** texto\` es una regla de ese proyecto (\`**a/b:**\` para varios); viaja con el proyecto.
-- Las líneas con sangría de 4 espacios se ignoran: el ejemplo del final no cuenta. Escribe las tuyas sin sangría.
+- Los bloques de código (entre tres comillas invertidas) se ignoran: el ejemplo del final no cuenta. Escribe lo tuyo fuera de un bloque.
 
 ## Proyectos
 
@@ -55,17 +57,19 @@ Cómo se lee:
 
 ## Reglas por proyecto
 
-## Ejemplo (con sangría, por eso se ignora)
+## Ejemplo (en un bloque de código, por eso se ignora)
 
-    - **Carpeta base:** \`C:/trabajo/proyectos\` → \`<base>\`
-    - **Repos Git:** \`C:/trabajo/repos\`
+\`\`\`
+- **Carpeta base:** \`C:/trabajo/proyectos\` → \`<base>\`
+- **Repos Git:** \`C:/trabajo/repos\`
 
-    | Proyecto | Ruta local | Destino | BBDD |
-    |---|---|---|---|
-    | \`tienda\` | \`<base>/tienda\` | \`web-1\`, \`web-2\` → \`/var/www/tienda\` | \`tiendadb\`, \`tienda_admin\` |
-    | \`utiles\` | \`repos/utiles\` | ninguno | ninguna |
+| Proyecto | Ruta local | Destino | BBDD |
+|---|---|---|---|
+| \`tienda\` | \`<base>/tienda\` | \`web-1\`, \`web-2\` → \`/var/www/tienda\` | \`tiendadb\`, \`tienda_admin\` |
+| \`utiles\` | \`repos/utiles\` | ninguno | ninguna |
 
-    - **tienda:** nunca subir \`config.php\`; la copia de preproducción está en \`/var/www/tienda_pre\`.
+- **tienda:** nunca subir \`config.php\`; la copia de preproducción está en \`/var/www/tienda_pre\`.
+\`\`\`
 `;
 
 export function plantillaProyectos(idioma: Idioma): string {

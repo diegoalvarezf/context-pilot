@@ -1,5 +1,5 @@
 import { createHash } from "crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { dirname, join } from "path";
 import { fileURLToPath } from "url";
@@ -79,6 +79,14 @@ describe("deploy.json", () => {
     expect(() => parsearConfigDeploy({ destinos: [] }, reglas)).toThrow(/destinos/);
     expect(() => parsearConfigDeploy({ destinos: [destino("a")], validadores: { py: ["x"] } }, reglas)).toThrow(/extension/);
   });
+  it("aborta con las claves de otro script (chmod, lint_remoto) y tolera verificar y avisos", () => {
+    expect(() => parsearConfigDeploy({ destinos: [destino("a")], chmod: [] }, reglas)).toThrow(/chmod/);
+    expect(() => parsearConfigDeploy({ destinos: [destino("a")], lint_remoto: "/php" }, reglas)).toThrow(/lint_remoto/);
+    expect(() => parsearConfigDeploy({ destinos: [destino("a")], verificar: {}, avisos: [] }, reglas)).not.toThrow();
+  });
+  it("el nombre de destino no admite espacios", () => {
+    expect(() => parsearConfigDeploy({ destinos: [{ ...destino("a"), nombre: "web 1" }] }, reglas)).toThrow(/nombre/);
+  });
   it("la plantilla del producto es válida y la de docs/ es la misma", () => {
     expect(() => parsearConfigDeploy(JSON.parse(PLANTILLA_DEPLOY), reglas)).not.toThrow();
     const docs = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "docs", "plantillas", "deploy.json");
@@ -94,6 +102,9 @@ describe("deploy.json", () => {
 });
 
 describe("validadores por extensión", () => {
+  it("un $ en la ruta no se interpreta al sustituir {f}", () => {
+    expect(validadorDe("/p/$&x.py", { validadores: { ".py": ["py", "{f}"] } })).toEqual(["py", "/p/$&x.py"]);
+  });
   it("por defecto: php, js y json; otras extensiones no se validan", () => {
     expect(validadorDe("/p/a.php", {})).toEqual(["php", "-l", "/p/a.php"]);
     expect(validadorDe("/p/a.MJS", {})![1]).toBe("--check");
@@ -113,7 +124,7 @@ describe("validadores por extensión", () => {
     expect(llamadas[0].cmd).toBe("php");
     const sin = validarFichero(join(raiz, "a.php"), {}, salida({ error: new Error("ENOENT") }), reglas);
     expect(sin.ok).toBe(true);
-    expect(sin.detalle).toMatch(/could not validate/);
+    expect(sin.detalle).toMatch(/NOT VALIDATED/);
     // .json no lanza ningún proceso
     const n = llamadas.length;
     expect(validarFichero(join(raiz, "b.json"), {}, salida({}), reglas).ok).toBe(false);
@@ -190,6 +201,42 @@ describe("desplegar", () => {
     const ssh = llamadas.find((l) => l.cmd === "ssh")!;
     expect(ssh.args).toEqual(expect.arrayContaining(["-i", clave, "-p", "2222", "BatchMode=yes"]));
     expect(llamadas.find((l) => l.cmd === "scp")!.args).toEqual(expect.arrayContaining(["-P", "2222"]));
+    expect(ssh.args).toEqual(expect.arrayContaining(["ServerAliveInterval=15"]));
+  });
+
+  it("avisa, visible, de un validador que no se puede ejecutar y sigue con la subida", () => {
+    const raiz = proyecto({ destinos: [destino("a")], validadores: { ".py": ["no-existe-py", "{f}"] } }, { "x.py": "print(1)" });
+    const { ejecutar } = falso();
+    const sinPy: Ejecutar = (cmd, args, op) => (cmd === "no-existe-py" ? { status: null, stdout: "", stderr: "", error: new Error("ENOENT") } : ejecutar(cmd, args, op));
+    const r = desplegar([join(raiz, "x.py")], { reglas, ejecutar: sinPy });
+    expect(r.ok).toBe(true);
+    expect(r.lineas[0]).toMatch(/^WARNING: x\.py: NOT VALIDATED/);
+  });
+
+  it("nunca sube .claude/ ni .git/, aunque ignorar no los nombre", () => {
+    const raiz = proyecto({ destinos: [destino("a")] }, { ".git/hook.js": "1", "src/b.js": "1" });
+    expect(() => desplegar([join(raiz, ".claude", "deploy.json")], { reglas, ejecutar: falso().ejecutar })).toThrow(/not deployable/);
+    expect(() => desplegar([join(raiz, ".git", "hook.js")], { reglas, ejecutar: falso().ejecutar })).toThrow(/not deployable/);
+  });
+
+  it("usa las mayúsculas del disco: no se esquiva ignorar ni se crea otra carpeta remota", () => {
+    if (process.platform !== "win32" && process.platform !== "darwin") return;
+    const raiz = proyecto(cfg, { "src/a.js": "1", "tests/t.js": "x" });
+    expect(() => desplegar([join(raiz, "Tests", "t.js")], { reglas, ejecutar: falso().ejecutar })).toThrow(/not deployable/);
+    const r = desplegar([join(raiz, "SRC", "A.JS")], { reglas, seco: true, ejecutar: falso().ejecutar });
+    expect(r.lineas[0]).toMatch(/^SECO src\/a\.js /);
+  });
+
+  it("rechaza un enlace simbólico que sale del proyecto", () => {
+    const fuera = join(mkdtempSync(join(tmpdir(), "cp-fuera-")), "clave.js");
+    writeFileSync(fuera, "1");
+    const raiz = proyecto(cfg, {});
+    try {
+      symlinkSync(fuera, join(raiz, "enlace.js"));
+    } catch {
+      return; // sin permiso para enlaces (Windows sin modo desarrollador)
+    }
+    expect(() => desplegar([join(raiz, "enlace.js")], { reglas, ejecutar: falso().ejecutar })).toThrow(/outside the project/);
   });
 });
 
@@ -205,7 +252,12 @@ describe("índice de proyectos", () => {
     expect(readFileSync(join(docs, "proyectos.md"), "utf8")).toBe(plantillaProyectos("en"));
     expect(readFileSync(join(docs, "proyectos.es.md"), "utf8")).toBe(plantillaProyectos("es"));
   });
-  it("lo que se escribe sin sangría debajo de la plantilla sí se lee, con <base>", () => {
+  it("el ejemplo dentro de un bloque de código no cuenta, pero lo de fuera sí", () => {
+    const f = join(mkdtempSync(join(tmpdir(), "cp-proy-")), "p.md");
+    writeFileSync(f, ["```", "| `falso` | `/x` | a | b |", "```", "| `real` | `/y` | a | b |", ""].join("\n"));
+    expect(leerProyectos(f).map((p) => p.nombre)).toEqual(["real"]);
+  });
+  it("lo que se escribe fuera del bloque debajo de la plantilla sí se lee, con <base>", () => {
     const f = join(mkdtempSync(join(tmpdir(), "cp-proy-")), "proyectos.md");
     writeFileSync(
       f,

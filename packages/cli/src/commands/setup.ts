@@ -79,17 +79,17 @@ export function installAgents(idioma: Idioma, dir: string = carpetaAgentesClaude
 }
 
 /**
- * Pins the language the agent names were written for in reglas.json (when it is missing or `auto`), so the hooks
- * resolve the same names later. Returns true when it wrote the file.
+ * Pins the language the agent names were written for in an existing reglas.json (when it has none or `auto`), so the
+ * hooks resolve the same names later. Never creates the file. Returns true when it wrote it.
  */
 export function pinLanguage(idioma: Idioma, file: string = ficheroReglas()): boolean {
-  let json: Record<string, unknown> = {};
-  if (existsSync(file)) {
-    try {
-      json = JSON.parse(readFileSync(file, "utf8").replace(/^\uFEFF/, "")) as Record<string, unknown>;
-    } catch {
-      return false;
-    }
+  // Un fichero creado solo con `idioma` apagaría el aviso de reglas propias a un usuario nuevo: solo se anota en uno que ya existe
+  if (!existsSync(file)) return false;
+  let json: Record<string, unknown>;
+  try {
+    json = JSON.parse(readFileSync(file, "utf8").replace(/^\uFEFF/, "")) as Record<string, unknown>;
+  } catch {
+    return false;
   }
   if (json.idioma === "es" || json.idioma === "en") return false;
   mkdirSync(dirname(file), { recursive: true });

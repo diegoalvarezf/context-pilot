@@ -2,6 +2,7 @@ import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, s
 import { dirname, extname, join, posix, relative, resolve, sep } from "path";
 import { cargarReglas, tx, type Nivel, type Reglas } from "./reglas.js";
 import { raizProyecto } from "./policia.js";
+import { deployCompatible } from "./despliegue.js";
 
 // Médico: qué va mal en la sesión. Absorbe sesion_larga.js y mapa_pendiente.js y añade comandos que fallan
 // en bucle, deploys olvidados y handoff sin guardar. Todo con estado por sesión y cada aviso una sola vez.
@@ -203,14 +204,14 @@ export function registrar(estado: EstadoMedico, ll: LlamadaHerramienta, reglas: 
   if (!esTerminal(h)) return null;
   const cmd = comandoDe(ll.entrada);
 
-  if (/deploy\.js|context-pilot(\.cmd)?\s+deploy\b/.test(cmd)) {
+  if (/deploy\.js|context-pilot\S*\s+(deploy|desplegar)\b/.test(cmd) || /^DEPLOY (CORRECTO|OK|INCOMPLETO|INCOMPLETE)/m.test(ll.salida)) {
     // Cada "OK    <destino> <rel> md5=…" es un fichero subido bien; quita sus pendientes
-    const subidos = new Set([...ll.salida.matchAll(/^OK\s+\S+\s+(\S+)\s+md5=/gm)].map((m) => m[1]));
+    const subidos = new Set([...ll.salida.matchAll(/^OK\s+\S+\s+(\S+)\s+md5=/gm)].map((m) => m[1].toLowerCase()));
     if (subidos.size) {
       estado.desplegado = true;
       for (const abs of Object.keys(estado.sinDeploy)) {
         const raiz = raizProyecto(abs);
-        if (raiz && subidos.has(relative(raiz, abs).split(sep).join("/"))) delete estado.sinDeploy[abs];
+        if (raiz && subidos.has(relative(raiz, abs).split(sep).join("/").toLowerCase())) delete estado.sinDeploy[abs];
       }
     }
     const m = ll.salida.match(/AVISO MAPA: no aparecen en docs\/feature_map: (.+?)\. Si son/);
@@ -273,13 +274,18 @@ export function revisarCierre(estado: EstadoMedico, reglas: Reglas = cargarRegla
       const raiz = raizProyecto(f);
       return raiz ? `${posix.basename(raiz.split(sep).join("/"))}/${relative(raiz, f).split(sep).join("/")}` : f;
     });
+    // Solo se propone el comando propio si el deploy.json de cada proyecto es de los que sabe aplicar
+    const propio = sinDeploy.every((f) => {
+      const raiz = raizProyecto(f);
+      return !!raiz && deployCompatible(raiz);
+    });
     out.push({
       regla: "deploy_olvidado",
       nivel: m.deploy_olvidado,
       clave: `deploy:${lista.join(",")}`,
       texto: tx(
-        `Editado sin desplegar: ${lista.join(", ")}. Si el cambio está terminado, súbelo con "context-pilot deploy <ficheros>" (o el deploy propio del proyecto); si no, dilo en una línea.`,
-        `Edited but not deployed: ${lista.join(", ")}. If the change is finished, upload it with "context-pilot deploy <files>" (or the project's own deploy); if not, say so in one line.`,
+        `Editado sin desplegar: ${lista.join(", ")}. Si el cambio está terminado, ${propio ? 'súbelo con "context-pilot deploy <ficheros>"' : "despliega con el deploy del proyecto"}; si no, dilo en una línea.`,
+        `Edited but not deployed: ${lista.join(", ")}. If the change is finished, ${propio ? 'upload it with "context-pilot deploy <files>"' : "deploy with the project's own deploy"}; if not, say so in one line.`,
         reglas
       ),
     });

@@ -43,6 +43,10 @@ describe("pinLanguage", () => {
   it("writes the resolved language when reglas.json has none or says auto, and leaves a fixed one alone", () => {
     const dir = mkdtempSync(join(tmpdir(), "cp-pin-"));
     const f = join(dir, "reglas.json");
+    // Sin reglas.json no se crea: apagaría el aviso de reglas propias
+    expect(pinLanguage("en", f)).toBe(false);
+    expect(existsSync(f)).toBe(false);
+    writeFileSync(f, "{}");
     expect(pinLanguage("en", f)).toBe(true);
     expect(JSON.parse(readFileSync(f, "utf8")).idioma).toBe("en");
     writeFileSync(f, JSON.stringify({ idioma: "auto", bases_datos: ["a"] }));

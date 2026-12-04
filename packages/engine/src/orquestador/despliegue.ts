@@ -1,9 +1,9 @@
 import { spawnSync } from "child_process";
 import { createHash } from "crypto";
-import { existsSync, readFileSync, statSync } from "fs";
+import { existsSync, readFileSync, realpathSync, statSync } from "fs";
 import { homedir } from "os";
-import { extname, posix, relative, resolve, sep } from "path";
-import { esProtegido, raizProyecto } from "./policia.js";
+import { extname, isAbsolute, posix, relative, resolve, sep } from "path";
+import { configDeploy, esProtegido, raizProyecto } from "./policia.js";
 import { cargarReglas, tx, type Reglas } from "./reglas.js";
 
 // Despliegue genérico y opcional: lee <proyecto>/.claude/deploy.json, valida la sintaxis de cada fichero, lo sube
@@ -39,7 +39,7 @@ export interface ResultadoProceso {
 export type Ejecutar = (cmd: string, args: string[], opciones?: { cwd?: string; input?: string | Buffer }) => ResultadoProceso;
 
 const ejecutarReal: Ejecutar = (cmd, args, opciones = {}) => {
-  const r = spawnSync(cmd, args, { encoding: "utf8", cwd: opciones.cwd, input: opciones.input, maxBuffer: 5e7 });
+  const r = spawnSync(cmd, args, { encoding: "utf8", cwd: opciones.cwd, input: opciones.input, maxBuffer: 5e7, timeout: 120_000 });
   return { status: r.status, stdout: r.stdout ?? "", stderr: r.stderr ?? "", error: r.error };
 };
 
@@ -57,11 +57,33 @@ const VALIDADORES_POR_DEFECTO: Record<string, string[]> = {
   ".cjs": [process.execPath, "--check", "{f}"],
 };
 
+/** Claves que entiende este deploy; las de abajo se toleran porque son de otras herramientas y no cambian cómo se sube. */
+const CLAVES_PROPIAS = ["clave", "destinos", "validadores", "protegidos", "ignorar"];
+const CLAVES_TOLERADAS = ["verificar", "avisos", "$schema"];
+
+/** Claves de deploy.json que este deploy no sabe aplicar (p. ej. chmod o lint_remoto de otro script). */
+export function clavesNoSoportadas(crudo: unknown): string[] {
+  if (!crudo || typeof crudo !== "object" || Array.isArray(crudo)) return [];
+  return Object.keys(crudo).filter((k) => !CLAVES_PROPIAS.includes(k) && !CLAVES_TOLERADAS.includes(k));
+}
+
+/** ¿Puede `context-pilot deploy` aplicar el deploy.json de este proyecto tal cual? */
+export function deployCompatible(raiz: string): boolean {
+  const c = configDeploy(raiz);
+  return Object.keys(c).length > 0 && Array.isArray(c.destinos) && clavesNoSoportadas(c).length === 0;
+}
+
 /** Valida el contenido de deploy.json. Lanza ErrorDeploy con lo que está mal. */
 export function parsearConfigDeploy(crudo: unknown, reglas: Reglas = cargarReglas()): ConfigDeploy {
   const mal = (es: string, en: string) => new ErrorDeploy(tx(`deploy.json: ${es}`, `deploy.json: ${en}`, reglas));
   if (!crudo || typeof crudo !== "object" || Array.isArray(crudo)) throw mal("debe ser un objeto JSON.", "must be a JSON object.");
   const c = crudo as Record<string, unknown>;
+  const extra = clavesNoSoportadas(c);
+  if (extra.length)
+    throw mal(
+      `claves que este deploy no aplica: ${extra.join(", ")} (son de otro script de despliegue; usa ese o quítalas).`,
+      `keys this deploy does not apply: ${extra.join(", ")} (they belong to another deploy script; use that one or remove them).`
+    );
   if (!Array.isArray(c.destinos) || !c.destinos.length) throw mal('falta "destinos" (al menos uno).', 'missing "destinos" (at least one).');
   const destinos = c.destinos.map((d, i): DestinoDeploy => {
     const o = (d ?? {}) as Record<string, unknown>;
@@ -74,6 +96,7 @@ export function parsearConfigDeploy(crudo: unknown, reglas: Reglas = cargarRegla
       throw mal(`destino ${i + 1}: "ruta" debe ser absoluta (sin espacios ni caracteres especiales).`, `target ${i + 1}: "ruta" must be absolute (no spaces or special characters).`);
     const puerto = o.puerto === undefined ? undefined : Number(o.puerto);
     if (puerto !== undefined && (!Number.isInteger(puerto) || puerto < 1 || puerto > 65535)) throw mal(`destino ${i + 1}: "puerto" no válido.`, `target ${i + 1}: invalid "puerto".`);
+    if (o.nombre !== undefined && !NOMBRE_SEGURO.test(String(o.nombre))) throw mal(`destino ${i + 1}: "nombre" no válido (letras, números, . _ -).`, `target ${i + 1}: invalid "nombre" (letters, digits, . _ -).`);
     return { nombre: o.nombre ? String(o.nombre) : undefined, host, usuario, ruta: ruta.replace(/\/+$/, ""), ...(puerto ? { puerto } : {}) };
   });
   const lista = (v: unknown, clave: string): string[] | undefined => {
@@ -104,7 +127,7 @@ export function parsearConfigDeploy(crudo: unknown, reglas: Reglas = cargarRegla
 export function leerConfigDeploy(raiz: string, reglas: Reglas = cargarReglas()): ConfigDeploy {
   let texto: string;
   try {
-    texto = readFileSync(resolve(raiz, ".claude", "deploy.json"), "utf8").replace(/^﻿/, "");
+    texto = readFileSync(resolve(raiz, ".claude", "deploy.json"), "utf8").replace(/^\uFEFF/, "");
   } catch {
     throw new ErrorDeploy(tx("no puedo leer .claude/deploy.json.", "cannot read .claude/deploy.json.", reglas));
   }
@@ -118,7 +141,11 @@ export function leerConfigDeploy(raiz: string, reglas: Reglas = cargarReglas()):
 }
 
 /** Patrones de `ignorar`: "carpeta/" (prefijo), ruta exacta, o comodines (* y **) contra la ruta o el nombre. */
-export function coincidePatron(rel: string, patron: string): boolean {
+export function coincidePatron(rel: string, patron: string, insensible = false): boolean {
+  if (insensible) {
+    rel = rel.toLowerCase();
+    patron = patron.toLowerCase();
+  }
   if (patron.endsWith("/")) return rel.startsWith(patron);
   if (!patron.includes("*")) return rel === patron;
   const re = new RegExp(
@@ -135,14 +162,14 @@ export function validadorDe(fichero: string, cfg: Pick<ConfigDeploy, "validadore
   if (propio === null) return null;
   const cmd = propio ?? VALIDADORES_POR_DEFECTO[ext];
   if (!cmd) return null;
-  return cmd.includes("{f}") ? cmd.map((a) => (a === "{f}" ? fichero : a.replace("{f}", fichero))) : [...cmd, fichero];
+  return cmd.includes("{f}") ? cmd.map((a) => a.replace("{f}", () => fichero)) : [...cmd, fichero];
 }
 
 /** Sintaxis de un fichero. `.json` se valida aquí; el resto con el comando de su extensión. */
 export function validarFichero(abs: string, cfg: Pick<ConfigDeploy, "validadores">, ejecutar: Ejecutar = ejecutarReal, reglas: Reglas = cargarReglas()): { ok: boolean; detalle: string } {
   if (extname(abs).toLowerCase() === ".json" && !(cfg.validadores && ".json" in cfg.validadores)) {
     try {
-      JSON.parse(readFileSync(abs, "utf8").replace(/^﻿/, ""));
+      JSON.parse(readFileSync(abs, "utf8").replace(/^\uFEFF/, ""));
       return { ok: true, detalle: "" };
     } catch (e) {
       return { ok: false, detalle: (e as Error).message };
@@ -152,9 +179,14 @@ export function validarFichero(abs: string, cfg: Pick<ConfigDeploy, "validadores
   if (!cmd) return { ok: true, detalle: "" };
   const r = ejecutar(cmd[0], cmd.slice(1));
   // Sin el intérprete instalado no se puede juzgar: se avisa, no se bloquea
-  if (r.error) return { ok: true, detalle: tx(`no se pudo validar con ${cmd[0]}: ${r.error.message}`, `could not validate with ${cmd[0]}: ${r.error.message}`, reglas) };
+  if (r.error) return { ok: true, detalle: tx(`SIN VALIDAR (no se pudo ejecutar ${cmd[0]}: ${r.error.message})`, `NOT VALIDATED (could not run ${cmd[0]}: ${r.error.message})`, reglas) };
   return { ok: r.status === 0, detalle: `${r.stdout}\n${r.stderr}`.split(/\r?\n/).filter((l) => l.trim()).join("\n") };
 }
+
+// Nunca se despliega: la configuración del agente ni el repositorio
+const SIEMPRE_IGNORADO = [".claude/", ".git/"];
+// Windows y macOS no distinguen mayúsculas en el disco
+const INSENSIBLE = process.platform === "win32" || process.platform === "darwin";
 
 const comillas = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
 
@@ -180,20 +212,23 @@ export function desplegar(ficheros: string[], opciones: OpcionesDeploy = {}): Re
   const t = (es: string, en: string) => tx(es, en, reglas);
   if (!ficheros.length) throw new ErrorDeploy(t("indica al menos un fichero.", "give at least one file."));
 
-  const raiz = raizProyecto(resolve(ficheros[0]));
-  if (!raiz) throw new ErrorDeploy(t(`no encuentro .claude/deploy.json subiendo desde ${ficheros[0]} (crea uno con: context-pilot deploy --init).`, `cannot find .claude/deploy.json going up from ${ficheros[0]} (create one with: context-pilot deploy --init).`));
+  const raizCruda = raizProyecto(resolve(ficheros[0]));
+  if (!raizCruda) throw new ErrorDeploy(t(`no encuentro .claude/deploy.json subiendo desde ${ficheros[0]} (crea uno con: context-pilot deploy --init).`, `cannot find .claude/deploy.json going up from ${ficheros[0]} (create one with: context-pilot deploy --init).`));
+  // Rutas reales: la mayúscula del disco (Windows y macOS no distinguen) y los enlaces simbólicos no pueden esquivar ignorar ni salir del proyecto
+  const raiz = realpathSync.native(raizCruda);
   const cfg = leerConfigDeploy(raiz, reglas);
   const clave = cfg.clave ? cfg.clave.replace(/^~(?=[\\/])/, homedir()) : "";
   if (clave && !existsSync(clave)) throw new ErrorDeploy(t(`no existe la clave ssh: ${cfg.clave}`, `the ssh key does not exist: ${cfg.clave}`));
 
   const protegidos = [...reglas.protegidos_globales, ...(cfg.protegidos ?? [])];
   const lista = ficheros.map((f) => {
-    const abs = resolve(f);
-    if (!existsSync(abs) || !statSync(abs).isFile()) throw new ErrorDeploy(t(`no existe el fichero: ${f}`, `file not found: ${f}`));
+    const pedido = resolve(f);
+    if (!existsSync(pedido) || !statSync(pedido).isFile()) throw new ErrorDeploy(t(`no existe el fichero: ${f}`, `file not found: ${f}`));
+    const abs = realpathSync.native(pedido);
     const rel = relative(raiz, abs).split(sep).join("/");
-    if (rel.startsWith("..") || /^[A-Za-z]:/.test(rel)) throw new ErrorDeploy(t(`fichero fuera del proyecto: ${f}`, `file outside the project: ${f}`));
+    if (rel === ".." || rel.startsWith("../") || isAbsolute(rel) || /^[A-Za-z]:/.test(rel)) throw new ErrorDeploy(t(`fichero fuera del proyecto: ${f}`, `file outside the project: ${f}`));
     if (!RUTA_SEGURA.test(rel)) throw new ErrorDeploy(t(`nombre de fichero no admitido (espacios o caracteres especiales): ${rel}`, `file name not supported (spaces or special characters): ${rel}`));
-    if ((cfg.ignorar ?? []).some((p) => coincidePatron(rel, p))) throw new ErrorDeploy(t(`fichero marcado como no desplegable: ${rel}`, `file marked as not deployable: ${rel}`));
+    if ([...SIEMPRE_IGNORADO, ...(cfg.ignorar ?? [])].some((p) => coincidePatron(rel, p, INSENSIBLE))) throw new ErrorDeploy(t(`fichero marcado como no desplegable: ${rel}`, `file marked as not deployable: ${rel}`));
     if (esProtegido(rel, protegidos) && !opciones.forzar)
       throw new ErrorDeploy(t(`fichero protegido: ${rel} (solo con --forzar y confirmación humana).`, `protected file: ${rel} (only with --forzar and human confirmation).`));
     return { abs, rel, md5: createHash("md5").update(readFileSync(abs)).digest("hex") };
@@ -212,7 +247,7 @@ export function desplegar(ficheros: string[], opciones: OpcionesDeploy = {}): Re
     return { ok: true, lineas };
   }
 
-  const comunes = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "LogLevel=ERROR", ...(clave ? ["-i", clave] : [])];
+  const comunes = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3", "-o", "LogLevel=ERROR", ...(clave ? ["-i", clave] : [])];
   const ssh = (d: DestinoDeploy, comando: string) =>
     ejecutar("ssh", [...comunes, ...(d.puerto ? ["-p", String(d.puerto)] : []), `${d.usuario}@${d.host}`, comando]);
 

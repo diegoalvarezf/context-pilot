@@ -6,10 +6,10 @@ project with `.claude/deploy.json`, and it uses the system `ssh` and `scp` (no n
 ```
 context-pilot deploy --init            # writes an example .claude/deploy.json (never overwrites)
 context-pilot deploy src/a.php b.js    # validate, upload to every target, compare md5
-context-pilot deploy --seco src/a.php  # dry run: validates syntax, lists the targets, runs no ssh or scp
+context-pilot deploy --seco src/a.php  # dry run: validates syntax (runs the local validators), lists the targets, runs no ssh or scp
 ```
 
-Steps: find the project (going up to `.claude/deploy.json`) → refuse ignored and protected files → syntax check →
+Steps: find the project (going up to `.claude/deploy.json`) → resolve real paths (disk capitalisation; a symlink that leaves the project is refused) → refuse ignored and protected files (`.claude/` and `.git/` are always ignored; patterns ignore case on Windows and macOS) → syntax check →
 for each target, check the remote folder exists, `scp` every file, run `ssh md5sum` and compare with the local md5.
 It prints one line per file and target (`OK    web-1 src/a.php md5=1a2b3c4d` or `FALLO` / `FAIL` with the remote md5)
 and exits with 1 if any check fails. The Doctor recognises the `OK` lines and stops warning about "edited but not deployed".
@@ -25,6 +25,12 @@ Example with made-up values: [plantillas/deploy.json](plantillas/deploy.json).
 | `validadores` | Extension → command with `{f}` for the file, e.g. `".py": ["python", "-m", "py_compile", "{f}"]`; `null` turns a default off. Defaults: `.php` (`php -l`), `.js` / `.mjs` / `.cjs` (`node --check`), `.json` (parsed) |
 | `protegidos` | Files that need `--forzar` (added to the global `protegidos_globales`) |
 | `ignorar` | Never deployed: `"dir/"`, exact path or `*` / `**` patterns |
+
+Other keys make it abort (for example `chmod` or `lint_remoto`, which belong to another deploy script): this command would ignore them and upload differently from what the file says. `verificar` and `avisos` are tolerated. The Doctor only suggests `context-pilot deploy` for projects whose `deploy.json` it can apply as is.
+
+Validators run without a shell, with a 2 minute limit per process. On Windows use real executables (`.exe`); for a `.cmd` write `["cmd", "/c", "tool.cmd", "{f}"]`. A validator that cannot start prints `NOT VALIDATED` and the upload goes on, so read the warning.
+
+ssh runs with `BatchMode=yes` (never asks for a password or to accept a host key): the server must already be in your `known_hosts` (connect once by hand) and the key must work without a passphrase prompt (use an agent). It also sets `ServerAliveInterval`, so a dead connection ends instead of hanging.
 
 Limits: file names and remote folders only accept letters, digits and `_ @ % + = : , . / -` (they travel through the
 remote shell); the server needs `md5sum`; the interpreter of a validator that is not installed gives a warning, not an abort.
