@@ -86,6 +86,17 @@ export {
   esPlugin,
 } from "./orquestador/reglas.js";
 export type { Idioma, Reglas, Nivel, ReglaPolicia, ReglaGuia, PerfilAgente, ReglasMedico, TipoAccion } from "./orquestador/reglas.js";
+export {
+  NOMBRES_AGENTES,
+  NIVELES_AGENTE,
+  PREFIJO_MCP_PLUGIN,
+  PREFIJO_MCP_LOCAL,
+  definicionAgente,
+  definicionesAgentes,
+  carpetaAgentesClaude,
+  agentesInstalados,
+} from "./orquestador/agentes.js";
+export type { NivelAgente, DefinicionAgente } from "./orquestador/agentes.js";
 export { normalizar, raices, contieneFrase } from "./orquestador/texto.js";
 export { clasificar, filasMapa, elegirMapa, lineaRuta } from "./orquestador/guia.js";
 export type { Clasificacion, FilaMapa, MapaElegido } from "./orquestador/guia.js";

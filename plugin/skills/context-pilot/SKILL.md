@@ -35,7 +35,7 @@ Call these MCP tools yourself when planning:
 - No results for a file means it is new or rarely changed together with anything, not that it is safe.
 - A large token count in `outline` is a hint to read ranges, not the whole file.
 
-For large changes (migrations, framework upgrades, renames across the codebase), use `impact_of` to split the work into batches of files that change together and to order them, then validate each batch with its tests. The `impact-reviewer` agent can do this check cheaply before you finish a plan.
+For large changes (migrations, framework upgrades, renames across the codebase), use `impact_of` to split the work into batches of files that change together and to order them, then validate each batch with its tests. The `revisor` agent (read-only) can do this check, and review the diff, before you finish a plan.
 
 ## Orchestrator
 

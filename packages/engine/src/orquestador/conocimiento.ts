@@ -153,8 +153,8 @@ export function reglasParaAgente(reglas: Reglas, agente: string): string {
     .map((r) => `- [${r.nivel}] ${r.motivo}`);
   return [
     tx(
-      `Delegación (${agente}): búsquedas y cambios literales → ${perfil.barato}; cambios acotados → ${perfil.medio}; causa desconocida, diseño o revisión → ${perfil.caro}.`,
-      `Delegation (${agente}): searches and literal changes → ${perfil.barato}; bounded changes → ${perfil.medio}; unknown cause, design or review → ${perfil.caro}.`,
+      `Delegación (${agente}): búsquedas y cambios literales → ${perfil.barato}; cambios acotados → ${perfil.medio}; causa desconocida, diseño o plan → ${perfil.caro}; revisión de un diff → ${perfil.revisor ?? perfil.caro}.`,
+      `Delegation (${agente}): searches and literal changes → ${perfil.barato}; bounded changes → ${perfil.medio}; unknown cause, design or plan → ${perfil.caro}; reviewing a diff → ${perfil.revisor ?? perfil.caro}.`,
       reglas
     ),
     "",

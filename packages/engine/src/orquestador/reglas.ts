@@ -29,8 +29,10 @@ export interface PerfilAgente {
   barato: string;
   /** Cambios acotados con causa clara */
   medio: string;
-  /** Causa desconocida, diseño, revisión */
+  /** Causa desconocida, diseño, planificación */
   caro: string;
+  /** Revisión del diff, solo lectura. Si falta (reglas personales antiguas), se usa `caro` */
+  revisor?: string;
 }
 
 export interface ReglaGuia {
@@ -114,14 +116,14 @@ export function reglasPorDefecto(idioma: Idioma = "es"): Reglas {
   const t = (es: string, en: string) => (idioma === "en" ? en : es);
   // Último paso de las rutas que cambian código: segunda lectura del diff por un agente que no vio la conclusión
   const revision = t(
-    "caro:revisión cruzada del diff si no es trivial (lógica, SQL, permisos, varios ficheros; no textos ni literales), con el código y sin tu conclusión; si hay fallos, vuelven al mismo agente que lo hizo (máx. 2 vueltas)",
-    "caro:cross-review of the diff unless trivial (logic, SQL, permissions, several files; not texts or literals), giving the code without your conclusion; if it finds failures, they go back to the agent that made the change (max. 2 rounds)"
+    "revisor:revisión cruzada del diff si no es trivial (lógica, SQL, permisos, varios ficheros; no textos ni literales), con el código y sin tu conclusión; si hay fallos, vuelven al mismo agente que lo hizo (máx. 2 vueltas)",
+    "revisor:cross-review of the diff unless trivial (logic, SQL, permissions, several files; not texts or literals), giving the code without your conclusion; if it finds failures, they go back to the agent that made the change (max. 2 rounds)"
   );
   return {
     rutas: { alias: {} },
     agentes: {
-      claude: { barato: "haiku", medio: "sonnet", caro: "opus" },
-      antigravity: { barato: "flash_lite", medio: "flash", caro: t("modelo de la sesión", "the session's model") },
+      claude: { barato: "haiku", medio: "sonnet", caro: "opus", revisor: "opus" },
+      antigravity: { barato: "flash_lite", medio: "flash", caro: t("modelo de la sesión", "the session's model"), revisor: t("modelo de la sesión", "the session's model") },
     },
     // Las palabras van en los dos idiomas: la tarea puede venir en cualquiera de ellos
     guia: [
@@ -150,7 +152,7 @@ export function reglasPorDefecto(idioma: Idioma = "es"): Reglas {
           "revision de codigo", "code review",
           "design", "architecture", "audit", "how should", "proposal", "review the code",
         ],
-        ruta: [t("caro:diseño o revisión", "caro:design or review")],
+        ruta: [t("caro:diseño o plan", "caro:design or plan"), t("revisor:si piden revisar código ya hecho", "revisor:if they ask to review code already written")],
       },
       {
         // Tareas que cruzan muchos ficheros o proyectos: fases con varios agentes y verificación (lo arranca el usuario)
@@ -272,7 +274,13 @@ function leerJson(f: string): Partial<Reglas> {
  * Nunca lanza: un fichero roto o ausente se ignora.
  */
 /** Instalado como plugin de Claude Code, los subagentes de la ruta son los que trae el plugin. */
-export const AGENTES_PLUGIN: PerfilAgente = { barato: "context-pilot:mecanico", medio: "context-pilot:desarrollo", caro: "context-pilot:dificil" };
+// El plugin lleva ficheros estáticos: sus agentes se llaman siempre igual (en español), sea cual sea el idioma.
+export const AGENTES_PLUGIN: PerfilAgente = {
+  barato: "context-pilot:mecanico",
+  medio: "context-pilot:desarrollo",
+  caro: "context-pilot:dificil",
+  revisor: "context-pilot:revisor",
+};
 
 export function esPlugin(env: NodeJS.ProcessEnv = process.env): boolean {
   return env.CONTEXT_PILOT_PLUGIN === "1" || /context-pilot/i.test(env.CLAUDE_PLUGIN_ROOT ?? "");
@@ -368,7 +376,7 @@ export function pasoParaAgente(paso: string, agente: string, reglas: Reglas = ca
   const [nivel, ...resto] = paso.split(":");
   const que = resto.join(":").trim();
   const quien =
-    nivel === "barato" ? perfil.barato : nivel === "medio" ? perfil.medio : nivel === "caro" ? perfil.caro : nivel === "directo"
+    nivel === "barato" ? perfil.barato : nivel === "medio" ? perfil.medio : nivel === "caro" ? perfil.caro : nivel === "revisor" ? perfil.revisor ?? perfil.caro : nivel === "directo"
             ? tx("directo", "directly", reglas)
             : nivel === "workflow"
               ? tx("workflow (propónselo al usuario: lo arranca él pidiendo «usa un workflow»)", "workflow (suggest it to the user: they start it by asking to «use a workflow»)", reglas)

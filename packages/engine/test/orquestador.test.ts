@@ -1,8 +1,14 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
-import { join } from "path";
+import { dirname, join } from "path";
+import { fileURLToPath } from "url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  AGENTES_PLUGIN,
+  definicionAgente,
+  definicionesAgentes,
+  NOMBRES_AGENTES,
+  pasoParaAgente,
   aplicarAlias,
   cargarReglas,
   clasificar,
@@ -453,5 +459,35 @@ describe("runbooks de incidencias", () => {
     const reglas = mezclar(REGLAS_POR_DEFECTO, { runbooks_dirs: [dir] });
     const l = lineasRunbook("le sale AADSTS50105", join(tmp("cp-proy-"), "howmkt_pyme"), reglas);
     expect(l[0].texto).toMatch(/^Runbook: .*acceso_sso\.md \(casó: AADSTS50105, AADSTS\)\. Léelo antes de diagnosticar\.$/);
+  });
+});
+
+describe("agente revisor", () => {
+  const ruta = (r: Reglas) => lineaRuta("añade una columna al listado", { agente: "claude", reglas: r })?.texto ?? "";
+  it("la revisión cruzada por defecto va al nivel revisor, no al caro", () => {
+    const base = mezclar(REGLAS_POR_DEFECTO, { agentes: { claude: { barato: "b", medio: "m", caro: "c", revisor: "r" } } });
+    expect(ruta(base)).toMatch(/revisión cruzada del diff.*→ r$/);
+    expect(reglasPorDefecto("en").agentes.claude.revisor).toBe("opus");
+  });
+  it("unas reglas personales sin el nivel revisor caen al caro", () => {
+    const antiguas = mezclar(REGLAS_POR_DEFECTO, { agentes: { claude: { barato: "b", medio: "m", caro: "c" } } });
+    expect(ruta(antiguas)).toMatch(/revisión cruzada del diff.*→ c$/);
+    expect(pasoParaAgente("revisor:x", "claude", antiguas)).toBe("x → c");
+  });
+  it("en el plugin el revisor es el agente del plugin", () => {
+    expect(AGENTES_PLUGIN.revisor).toBe("context-pilot:revisor");
+  });
+  it("el revisor es de solo lectura (sin Edit ni Write) y absorbe el análisis de impacto", () => {
+    const d = definicionAgente("revisor", "es").contenido;
+    const tools = d.match(/^tools: (.*)$/m)![1].split(", ");
+    expect(tools).not.toContain("Edit");
+    expect(tools).not.toContain("Write");
+    expect(tools.some((t) => t.endsWith("__impact_of"))).toBe(true);
+    expect(d).toMatch(/^model: opus$/m);
+  });
+  it("los ficheros del plugin salen de la definición y impact-reviewer ya no existe", () => {
+    const dir = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "plugin", "agents");
+    for (const d of definicionesAgentes("es")) expect(readFileSync(join(dir, `${d.nombre}.md`), "utf8")).toBe(d.contenido);
+    expect(existsSync(join(dir, "impact-reviewer.md"))).toBe(false);
   });
 });

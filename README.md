@@ -174,7 +174,7 @@ claude plugin install context-pilot@context-pilot
 The full setup in one install: the MCP server, every hook of the orchestrator (session start, route, police,
 subagent briefs, doctor), a skill on when to use the tools, a `feature-map` skill, a `runbook` skill (incident runbooks that fire on literal errors, from `~/.context-pilot/runbooks` or `docs/runbooks`), a cross-review step of the diff in the default route (incidents, changes, big tasks), and four agents — `mecanico`
 (Haiku, searches and literal changes), `desarrollo` (Sonnet, bounded changes), `dificil` (Opus, unknown causes,
-design, review) and `impact-reviewer` (Haiku, a cheap second look at a plan or a diff). The route sends each part
+design, planning) and `revisor` (Opus, read-only: reviews a diff for real failures and for files that usually change with it, without editing). The route sends each part
 of a task to one of them. Whatever a project lacks (feature map, CLAUDE.md, lessons, personal rules) is listed in its first session: the map is built, the rest is done with your OK. Your own `~/.context-pilot/reglas.json`, if any, still wins.
 
 Hooks run the copy of context-pilot already on disk (a global install or npx's cache) in-process, so the hook on
@@ -300,7 +300,7 @@ rewrites (rebase, reset) and renames trigger a full re-mine automatically.
 - [x] Calibrate the `check` threshold with backtests (precision per score bucket)
 - [x] Ready-made hooks: git pre-commit and Claude Code Stop (`context-pilot hook install`)
 - [x] Proactive hint after each edit (Claude Code PostToolUse hook, `context-pilot hint`)
-- [x] Claude Code plugin: MCP server, all orchestrator hooks, skills and agents (`mecanico`, `desarrollo`, `dificil`, `impact-reviewer`)
+- [x] Claude Code plugin: MCP server, all orchestrator hooks, skills and agents (`mecanico`, `desarrollo`, `dificil`, `revisor`)
 - [x] Trace every hook call (`trace`, `trace --follow`) and how many suggestions agents used; `doctor`
 - [ ] Measure the effect on real agent sessions with a control group: same tasks with and without context-pilot (tokens, forgotten files, fix-up rounds)
 - [ ] Migration mode: plan large changes (e.g. PHP 7 → 8) in ordered batches of files that change together, each with its tests

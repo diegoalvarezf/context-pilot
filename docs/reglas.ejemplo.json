@@ -8,12 +8,14 @@
     "claude": {
       "barato": "haiku",
       "medio": "sonnet",
-      "caro": "opus"
+      "caro": "opus",
+      "revisor": "opus"
     },
     "antigravity": {
       "barato": "flash_lite",
       "medio": "flash",
-      "caro": "modelo de la sesión"
+      "caro": "modelo de la sesión",
+      "revisor": "modelo de la sesión"
     }
   },
   "guia": [
@@ -42,7 +44,7 @@
         "caro:diagnóstico",
         "barato:consultas BBDD y logs",
         "medio:cambio de código",
-        "caro:revisión cruzada del diff si no es trivial (lógica, SQL, permisos, varios ficheros; no textos ni literales), con el código y sin tu conclusión; si hay fallos, vuelven al mismo agente que lo hizo (máx. 2 vueltas)"
+        "revisor:revisión cruzada del diff si no es trivial (lógica, SQL, permisos, varios ficheros; no textos ni literales), con el código y sin tu conclusión; si hay fallos, vuelven al mismo agente que lo hizo (máx. 2 vueltas)"
       ]
     },
     {
@@ -80,7 +82,8 @@
         "code review"
       ],
       "ruta": [
-        "caro:diseño o revisión"
+        "caro:diseño o plan",
+        "revisor:si piden revisar código ya hecho"
       ]
     },
     {
@@ -104,7 +107,7 @@
       "ruta": [
         "caro:plan por fases",
         "workflow:reparto y verificación",
-        "caro:revisión cruzada del diff si no es trivial (lógica, SQL, permisos, varios ficheros; no textos ni literales), con el código y sin tu conclusión; si hay fallos, vuelven al mismo agente que lo hizo (máx. 2 vueltas)"
+        "revisor:revisión cruzada del diff si no es trivial (lógica, SQL, permisos, varios ficheros; no textos ni literales), con el código y sin tu conclusión; si hay fallos, vuelven al mismo agente que lo hizo (máx. 2 vueltas)"
       ]
     },
     {
@@ -126,7 +129,7 @@
       ],
       "ruta": [
         "medio:cambio acotado (o directo si es pequeño)",
-        "caro:revisión cruzada del diff si no es trivial (lógica, SQL, permisos, varios ficheros; no textos ni literales), con el código y sin tu conclusión; si hay fallos, vuelven al mismo agente que lo hizo (máx. 2 vueltas)"
+        "revisor:revisión cruzada del diff si no es trivial (lógica, SQL, permisos, varios ficheros; no textos ni literales), con el código y sin tu conclusión; si hay fallos, vuelven al mismo agente que lo hizo (máx. 2 vueltas)"
       ]
     }
   ],
